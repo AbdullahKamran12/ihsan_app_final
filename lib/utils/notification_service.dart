@@ -182,6 +182,7 @@ class NotificationService {
   static Future<NotifResult> scheduleBeginning({
     required int index,
     required DateTime prayerDateTime,
+    int dayOffset = 0,
   }) async {
     try {
       if (!await hasExactAlarmPermission()) {
@@ -197,7 +198,7 @@ class NotificationService {
       final tzTime = tz.TZDateTime.from(target, tz.local);
 
       await _plugin.zonedSchedule(
-        id: index,
+        id: index + dayOffset * 100,
         title: prayerNames[index],
         body: 'It\'s time for ${prayerNames[index]}',
         scheduledDate: tzTime,
@@ -263,6 +264,7 @@ class NotificationService {
     required int index,
     required DateTime jamaahDateTime,
     required int minutesBefore,
+    int dayOffset = 0,
   }) async {
     try {
       if (!await hasExactAlarmPermission()) {
@@ -279,7 +281,7 @@ class NotificationService {
       final tzTime = tz.TZDateTime.from(target, tz.local);
 
       await _plugin.zonedSchedule(
-        id: index + 10,
+        id: index + 10 + dayOffset * 100,
         title: "${prayerNames[index]} Jama'ah",
         body:
             "Jama'ah in $minutesBefore minute${minutesBefore == 1 ? '' : 's'}",
@@ -312,11 +314,15 @@ class NotificationService {
   // ── Cancel ────────────────────────────────────────────────────────────────
 
   static Future<void> cancelBeginning(int index) async {
-    await _plugin.cancel(id: index);
+    for (int d = 0; d < 10; d++) {
+      await _plugin.cancel(id: index + d * 100);
+    }
   }
 
   static Future<void> cancelJamaah(int index) async {
-    await _plugin.cancel(id: index + 10);
+    for (int d = 0; d < 10; d++) {
+      await _plugin.cancel(id: index + 10 + d * 100);
+    }
   }
 
   static Future<void> cancelAll() async {

@@ -53,9 +53,7 @@ Future<void> _refreshAndSchedule() async {
     await _fetchAndSaveJamaahTimesFromFirestore(prefs);
 
     // Step 3: Reschedule notifications — pass tomorrow so DateTimes are built
-    // against the correct date (prefs now hold tomorrow's times)
-    final tomorrow = DateTime.now().add(const Duration(days: 1));
-    await _scheduleTodayNotifications(prefs, targetDate: tomorrow);
+    await _scheduleTodayNotifications(prefs);
   } catch (e) {
     print('PrayerScheduler background error: $e');
   }
@@ -67,7 +65,8 @@ Future<void> _refreshAndSchedule() async {
 // Falls back to the plain pref keys if neither cache is found.
 Future<void> _updateBeginningTimesFromCache(SharedPreferences prefs) async {
   try {
-    final tomorrow = DateTime.now().add(const Duration(days: 1));
+    final tomorrow =
+        DateTime.now(); // task runs after midnight: "now" is the new day
     final tomorrowAladhan = DateFormat('dd-MM-yyyy').format(tomorrow);
     final yearKey = 'prayerTimes_${tomorrow.year}';
 
@@ -123,7 +122,8 @@ Future<void> _updateBeginningTimesFromCache(SharedPreferences prefs) async {
 Future<void> _fetchAndSaveJamaahTimesFromFirestore(
     SharedPreferences prefs) async {
   try {
-    final tomorrow = DateTime.now().add(const Duration(days: 1));
+    final tomorrow =
+        DateTime.now(); // task runs after midnight: "now" is the new day
     final tomorrowKey = DateFormat('yyyy-MM-dd').format(tomorrow);
     final isFriday = tomorrow.weekday == DateTime.friday;
 
@@ -190,30 +190,35 @@ Future<void> _fetchAndSaveJamaahTimesFromFirestore(
   }
 }
 
-// ── Core scheduling logic ─────────────────────────────────────────────────────
-Future<void> _scheduleTodayNotifications(SharedPreferences prefs,
-    {DateTime? targetDate}) async {
+const int _kDaysAhead = 7;
+const int _kDaysAheadIos = 3; // iOS keeps max 64 pending (3 × 12 = 36)
+
+Future<void> _scheduleTodayNotifications(SharedPreferences prefs) async {
   try {
     final state = await NotificationService.loadAll();
-
-    final beginningTimes =
-        _readBeginningTimesFromPrefs(prefs, date: targetDate);
-    final jamaahTimes = _readJamaahTimesFromPrefs(prefs, date: targetDate);
-
-    // Safety check — don't cancel if a notification is imminent
     final now = DateTime.now();
     final safetyWindow = now.add(const Duration(minutes: 2));
+    final daysAhead = Platform.isIOS ? _kDaysAheadIos : _kDaysAhead;
 
+    final beginning = <List<DateTime?>>[];
+    final jamaah = <List<DateTime?>>[];
+    for (int d = 0; d < daysAhead; d++) {
+      final date = DateTime(now.year, now.month, now.day + d);
+      beginning.add(_readBeginningTimesFromPrefs(prefs, date: date));
+      jamaah.add(_readJamaahTimesForDate(prefs, date));
+    }
+
+    // Safety check — don't cancel if a notification is imminent (today only)
     for (int i = 0; i < 6; i++) {
-      if (state.beginningOn[i] && beginningTimes[i] != null) {
-        if (beginningTimes[i]!.isAfter(now) &&
-            beginningTimes[i]!.isBefore(safetyWindow)) {
+      if (state.beginningOn[i] && beginning[0][i] != null) {
+        if (beginning[0][i]!.isAfter(now) &&
+            beginning[0][i]!.isBefore(safetyWindow)) {
           return;
         }
       }
-      if (state.jamaahOn[i] && jamaahTimes[i] != null) {
+      if (state.jamaahOn[i] && jamaah[0][i] != null) {
         final fireTime =
-            jamaahTimes[i]!.subtract(Duration(minutes: state.jamaahMinutes[i]));
+            jamaah[0][i]!.subtract(Duration(minutes: state.jamaahMinutes[i]));
         if (fireTime.isAfter(now) && fireTime.isBefore(safetyWindow)) {
           return;
         }
@@ -222,21 +227,25 @@ Future<void> _scheduleTodayNotifications(SharedPreferences prefs,
 
     await NotificationService.cancelAll();
 
-    for (int i = 0; i < 6; i++) {
-      if (state.beginningOn[i] && beginningTimes[i] != null) {
-        DateTime target = beginningTimes[i]!;
-        if (target.isBefore(now)) target = target.add(const Duration(days: 1));
-        await NotificationService.scheduleBeginning(
-            index: i, prayerDateTime: target);
-      }
-
-      if (state.jamaahOn[i] && jamaahTimes[i] != null) {
-        DateTime target = jamaahTimes[i]!;
-        if (target.isBefore(now)) target = target.add(const Duration(days: 1));
-        await NotificationService.scheduleJamaah(
-            index: i,
-            jamaahDateTime: target,
-            minutesBefore: state.jamaahMinutes[i]);
+    for (int d = 0; d < daysAhead; d++) {
+      for (int i = 0; i < 6; i++) {
+        final b = beginning[d][i];
+        if (state.beginningOn[i] && b != null && b.isAfter(now)) {
+          await NotificationService.scheduleBeginning(
+              index: i, prayerDateTime: b, dayOffset: d);
+        }
+        final j = jamaah[d][i];
+        if (state.jamaahOn[i] && j != null) {
+          final fireTime =
+              j.subtract(Duration(minutes: state.jamaahMinutes[i]));
+          if (fireTime.isAfter(now)) {
+            await NotificationService.scheduleJamaah(
+                index: i,
+                jamaahDateTime: j,
+                minutesBefore: state.jamaahMinutes[i],
+                dayOffset: d);
+          }
+        }
       }
     }
   } catch (e) {
@@ -292,6 +301,11 @@ List<DateTime?> _readBeginningTimesFromPrefs(SharedPreferences prefs,
     }
   } catch (_) {}
 
+  // Plain prefs only hold one day — never use them for any other date
+  if (prefs.getString('prayerTimesDate') != dateStr) {
+    return List<DateTime?>.filled(6, null);
+  }
+
   // Fallback: plain pref keys (may be yesterday's if WorkManager didn't run)
   final keys = ['fajr', 'sunrise', 'dhuhr', 'asr', 'maghrib', 'isha'];
   return keys.map((key) {
@@ -321,6 +335,40 @@ List<DateTime?> _timingsToDateTimes(Map<String, String> map, DateTime d) {
       return null;
     }
   }).toList();
+}
+
+List<DateTime?> _readJamaahTimesForDate(SharedPreferences prefs, DateTime d) {
+  final key = DateFormat('yyyy-MM-dd').format(d);
+  try {
+    final yearJson = prefs.getString('jamaahTimes_year');
+    if (yearJson != null && yearJson.isNotEmpty) {
+      final List<dynamic> yearList = jsonDecode(yearJson);
+      for (final item in yearList) {
+        if (item['date'] == key) {
+          String dhuhr = item['dhuhr'] ?? '';
+          if (d.weekday == DateTime.friday) {
+            final j = item['jummahTimes'];
+            if (j is List && j.isNotEmpty) dhuhr = j.first.toString();
+          }
+          return _timingsToDateTimes({
+            'fajr': item['fajr'] ?? '',
+            'sunrise': item['sunrise'] ?? '',
+            'dhuhr': dhuhr,
+            'asr': item['asr'] ?? '',
+            'maghrib': item['maghrib'] ?? '',
+            'isha': item['isha'] ?? '',
+          }, d);
+        }
+      }
+    }
+  } catch (_) {}
+
+  final now = DateTime.now();
+  final isToday =
+      d.year == now.year && d.month == now.month && d.day == now.day;
+  return isToday
+      ? _readJamaahTimesFromPrefs(prefs, date: d)
+      : List<DateTime?>.filled(6, null);
 }
 
 // ── Reads the 6 jamaat DateTimes from SharedPreferences ──────────────────────

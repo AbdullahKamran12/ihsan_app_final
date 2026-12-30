@@ -69,8 +69,8 @@ final List<TasbeehCollection> tasbeehCollections = [
     arabicName: 'كلمتان خفيفتان',
     items: [
       TasbeehItem(
-        phrase: 'SubhanAllahi wa bihamdihi',
-        arabicPhrase: 'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ',
+        phrase: "SubhanAllahi wa bihamdihi, SubhanAllahil-'Azim",
+        arabicPhrase: 'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، سُبْحَانَ اللَّهِ الْعَظِيمِ',
         count: 100,
       ),
     ],
@@ -249,6 +249,54 @@ final List<TasbeehCollection> tasbeehCollections = [
       ),
     ],
   ),
+  TasbeehCollection(
+    name: "SubhanAllahi wa Bihamdihi",
+    arabicName: 'سبحان الله وبحمده',
+    items: [
+      TasbeehItem(
+          phrase: "SubhanAllahi wa bihamdihi",
+          arabicPhrase: 'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ',
+          count: 100),
+    ],
+  ),
+  TasbeehCollection(
+    name: "Three Quls",
+    arabicName: 'المعوذات',
+    items: [
+      TasbeehItem(
+          phrase: "Qul huwa Allahu ahad. Allahus-samad. Lam yalid wa lam yulad. Wa lam yakun lahu kufuwan ahad.",
+          arabicPhrase: 'قُلْ هُوَ اللَّهُ أَحَدٌ ۝ اللَّهُ الصَّمَدُ ۝ لَمْ يَلِدْ وَلَمْ يُولَدْ ۝ وَلَمْ يَكُنْ لَهُ كُفُوًا أَحَدٌ',
+          count: 3),
+      TasbeehItem(
+          phrase: "Qul a'udhu bi rabbil-falaq. Min sharri ma khalaq. Wa min sharri ghasiqin idha waqab. Wa min sharrin-naffathati fil-'uqad. Wa min sharri hasidin idha hasad.",
+          arabicPhrase: 'قُلْ أَعُوذُ بِرَبِّ الْفَلَقِ ۝ مِنْ شَرِّ مَا خَلَقَ ۝ وَمِنْ شَرِّ غَاسِقٍ إِذَا وَقَبَ ۝ وَمِنْ شَرِّ النَّفَّاثَاتِ فِي الْعُقَدِ ۝ وَمِنْ شَرِّ حَاسِدٍ إِذَا حَسَدَ',
+          count: 3),
+      TasbeehItem(
+          phrase: "Qul a'udhu bi rabbin-nas. Malikin-nas. Ilahin-nas. Min sharril-waswasil-khannas. Alladhi yuwaswisu fi sudurin-nas. Minal-jinnati wan-nas.",
+          arabicPhrase: 'قُلْ أَعُوذُ بِرَبِّ النَّاسِ ۝ مَلِكِ النَّاسِ ۝ إِلَهِ النَّاسِ ۝ مِنْ شَرِّ الْوَسْوَاسِ الْخَنَّاسِ ۝ الَّذِي يُوَسْوِسُ فِي صُدُورِ النَّاسِ ۝ مِنَ الْجِنَّةِ وَالنَّاسِ',
+          count: 3),
+    ],
+  ),
+  TasbeehCollection(
+    name: "Evening Protection",
+    arabicName: 'التعوذ',
+    items: [
+      TasbeehItem(
+          phrase: "A'udhu bi kalimatillahit-tammati min sharri ma khalaq",
+          arabicPhrase: 'أَعُوذُ بِكَلِمَاتِ اللَّهِ التَّامَّاتِ مِنْ شَرِّ مَا خَلَقَ',
+          count: 3),
+    ],
+  ),
+  TasbeehCollection(
+    name: "Weighty Words",
+    arabicName: 'كلمات جامعة',
+    items: [
+      TasbeehItem(
+          phrase: "SubhanAllahi wa bihamdihi, 'adada khalqihi, wa rida nafsihi, wa zinata 'arshihi, wa midada kalimatihi",
+          arabicPhrase: 'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ عَدَدَ خَلْقِهِ وَرِضَا نَفْسِهِ وَزِنَةَ عَرْشِهِ وَمِدَادَ كَلِمَاتِهِ',
+          count: 3),
+    ],
+  ),
 ];
 
 // ── Palette ───────────────────────────────────────────────────────────────────
@@ -264,6 +312,164 @@ const Color _textDark = Color.fromARGB(255, 15, 30, 65);
 const Color _textMid = Color.fromARGB(255, 90, 115, 160);
 const Color _border = Color.fromARGB(255, 210, 220, 240);
 
+// Matched by the start of the transliteration (order matters)
+const Map<String, String> _meanings = {
+  "Qul huwa Allahu ahad. Allahus-samad. Lam yalid wa lam yulad. Wa lam yakun lahu kufuwan ahad.":
+      "Say: He is Allah, the One. Allah, the Self-Sufficient. He does not beget, nor was He begotten, and there is none comparable to Him.",
+  "Qul a'udhu bi rabbil-falaq. Min sharri ma khalaq. Wa min sharri ghasiqin idha waqab. Wa min sharrin-naffathati fil-'uqad. Wa min sharri hasidin idha hasad.":
+      "Say: I seek refuge in the Lord of daybreak, from the evil of what He created, of darkness when it settles, of those who blow on knots, and of the envier when he envies.",
+  "Qul a'udhu bi rabbin-nas. Malikin-nas. Ilahin-nas. Min sharril-waswasil-khannas. Alladhi yuwaswisu fi sudurin-nas. Minal-jinnati wan-nas.":
+      "Say: I seek refuge in the Lord, King and God of mankind, from the evil of the sneaking whisperer who whispers into hearts, from among jinn and people.",
+  "A'udhu bi kalimatillahit-tammati min sharri ma khalaq":
+      "I seek refuge in the perfect words of Allah from the evil of what He created",
+  "SubhanAllahi wa bihamdihi, 'adada khalqihi, wa rida nafsihi, wa zinata 'arshihi, wa midada kalimatihi":
+      "Glory and praise be to Allah, as many as His creation, as much as pleases Him, as heavy as His Throne and as endless as His words",
+  "SubhanAllahi wa bihamdihi, SubhanAllahil":
+      "Glory and praise be to Allah; glory be to Allah, the Magnificent",
+  'SubhanAllahi wa': 'Glory be to Allah, and praise be to Him',
+  'SubhanAllah': 'Glory be to Allah',
+  'Alhamdulillah': 'All praise is due to Allah',
+  'Allahu Akbar': 'Allah is the Greatest',
+  "Allahumma salli 'ala Muhammad wa": 'O Allah, send blessings upon Muhammad and the family of Muhammad, as You sent blessings upon Ibrahim and the family of Ibrahim. You are truly Praiseworthy, Glorious.',
+  'Allahumma salli wa sallim': 'O Allah, send blessings and peace upon our Prophet Muhammad',
+  "Allahumma salli 'ala Muhammad": 'O Allah, send blessings upon Muhammad',
+  'Allahumma anta': 'O Allah, You are my Lord; there is no god but You. You created me and I am Your servant, and I keep Your covenant and promise as best I can. I seek refuge in You from the evil of what I have done. I acknowledge Your favour upon me and I acknowledge my sin, so forgive me, for none forgives sins but You.',
+  'Astaghfirullah': 'I seek forgiveness from Allah',
+  'La ilaha': 'There is no god but Allah, alone, without partner. His is the dominion and His is the praise, and He has power over all things.',
+  'HasbunAllahu': 'Allah is sufficient for us, and He is the best Disposer of affairs',
+  'Ayat al-Kursi': 'Allah: there is no god but He, the Ever-Living, the Sustainer of all',
+  'Bismillah': 'In the name of Allah, with whose name nothing on earth or in heaven can cause harm, and He is the All-Hearing, the All-Knowing',
+};
+
+String _meaningOf(String phrase) {
+  for (final e in _meanings.entries) {
+    if (phrase.startsWith(e.key)) return e.value;
+  }
+  return '';
+}
+
+// Raised 3D surface that sinks when pressed
+class _Raised extends StatefulWidget {
+  final Widget child;
+  final VoidCallback onTap;
+  final Color color, edge, border;
+  final double radius;
+  final EdgeInsets padding;
+  const _Raised(
+      {required this.child,
+      required this.onTap,
+      required this.color,
+      required this.edge,
+      required this.border,
+      this.radius = 14,
+      this.padding = const EdgeInsets.symmetric(horizontal: 18, vertical: 11)});
+  @override
+  State<_Raised> createState() => _RaisedState();
+}
+
+class _RaisedState extends State<_Raised> {
+  bool _down = false;
+  void _set(bool v) => setState(() => _down = v);
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        onTap: widget.onTap,
+        onTapDown: (_) => _set(true),
+        onTapUp: (_) => _set(false),
+        onTapCancel: () => _set(false),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 80),
+          margin: EdgeInsets.only(top: _down ? 4 : 0, bottom: _down ? 1 : 5),
+          padding: widget.padding,
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Color.lerp(widget.color, _white, 0.12)!,
+                  widget.color
+                ]),
+            borderRadius: BorderRadius.circular(widget.radius),
+            border: Border.all(color: widget.border, width: 1.2),
+            boxShadow: [
+              BoxShadow(
+                  color: Colors.black.withOpacity(0.22),
+                  blurRadius: _down ? 3 : 10,
+                  offset: Offset(0, _down ? 2 : 8)),
+              BoxShadow(
+                  color: widget.edge, offset: Offset(0, _down ? 1 : 5)),
+            ],
+          ),
+          child: widget.child,
+        ),
+      );
+}
+
+// Number that rolls over like a 3D drum
+Widget _rolling(int value, TextStyle style) => AnimatedSwitcher(
+      duration: const Duration(milliseconds: 180),
+      transitionBuilder: (child, a) => AnimatedBuilder(
+        animation: a,
+        child: child,
+        builder: (_, c) => Opacity(
+          opacity: a.value,
+          child: Transform(
+            alignment: Alignment.center,
+            transform: Matrix4.identity()
+              ..setEntry(3, 2, 0.004)
+              ..rotateX((1 - a.value) * 1.2),
+            child: c,
+          ),
+        ),
+      ),
+      child: Text('$value', key: ValueKey(value), style: style),
+    );
+
+const Map<String, String> _hadith = {
+  "Blank Tasbih":
+      "Keep your tongue moist with the remembrance of Allah. (Tirmidhi 3375)",
+  "Custom Tasbih":
+      "One who remembers his Lord and one who does not are like the living and the dead. (Bukhari 6407)",
+  "Tasbeeh Fatima":
+      "The Prophet ﷺ told Fatima and Ali this is better for them than a servant. (Bukhari 5361)",
+  "Kalimatan Khafifatan":
+      "Light on the tongue, heavy on the Scale, beloved to the Most Merciful. (Bukhari 7563)",
+  "Tasbeeh, Tahmeed & Takbeer":
+      "Whoever says these after each prayer will never be disappointed. (Muslim 596)",
+  "Durood Ibrahim":
+      "Send one blessing on the Prophet ﷺ and Allah sends ten on you. (Muslim 408)",
+  "Salawat":
+      "One salawat brings ten blessings, erases ten sins and raises ten ranks. (Nasa'i 1297)",
+  "Sayyid al-Istighfar":
+      "Said with certainty by day or night, one who dies before the next is of Paradise. (Bukhari 6306)",
+  "Istighfar":
+      "The Prophet ﷺ sought forgiveness a hundred times a day. (Muslim 2702)",
+  "Tahleel":
+      "100 a day: reward of freeing ten slaves, 100 good deeds, 100 sins erased, protection till evening. (Bukhari 3293)",
+  "Hasbunallah":
+      "Ibrahim said this when thrown into the fire. (Bukhari 4563)",
+  "Morning Adhkar":
+      "The Bismillah dua, three times morning and evening: nothing will harm you. (Abu Dawud 5088)",
+  "SubhanAllahi wa Bihamdihi":
+      "100 a day: sins are forgiven, even if like the foam of the sea. (Bukhari 6405)",
+  "Three Quls":
+      "Three times morning and evening, they suffice you against everything. (Abu Dawud 5082)",
+  "Evening Protection":
+      "Said three times in the evening, no poisonous sting will harm you that night. (Tirmidhi 3604b)",
+  "Weighty Words":
+      "Said three times, they outweigh a long morning of dhikr. (Muslim 2726)",
+};
+
+Widget _hadithLine(String name, Color color) => Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Text(_hadith[name] ?? '',
+          style: TextStyle(
+              fontSize: 11,
+              height: 1.35,
+              fontStyle: FontStyle.italic,
+              color: color)),
+    );
+
 String _prefKey(String n, String s) => 'tasbih_${n.replaceAll(' ', '_')}_$s';
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -276,7 +482,8 @@ class _BeadStrand extends StatefulWidget {
   final int currentBead;
   final bool leftToRight;
   const _BeadStrand(
-      {required this.totalBeads,
+      {super.key,
+      required this.totalBeads,
       required this.currentBead,
       required this.leftToRight});
 
@@ -414,10 +621,17 @@ class _BeadPainter extends CustomPainter {
     canvas.drawPath(
         cordPath,
         Paint()
-          ..color = const Color.fromARGB(210, 95, 65, 25)
-          ..strokeWidth = 3.5
+          ..color = const Color(0xFF7A5520)
+          ..strokeWidth = 5
           ..style = PaintingStyle.stroke
           ..strokeCap = StrokeCap.round);
+
+    canvas.drawPath(
+        cordPath.shift(const Offset(-0.8, -1)),
+        Paint()
+          ..color = const Color(0xFFE2BC6A)
+          ..strokeWidth = 1.4
+          ..style = PaintingStyle.stroke);
 
     // ── Beads along the arc ────────────────────────────────────────
     // We place beads at evenly-spaced arc distances, offset by scrollOffset.
@@ -448,41 +662,57 @@ class _BeadPainter extends CustomPainter {
 
   void _drawBead(Canvas canvas, Offset c,
       {required bool isActive, required bool isPast}) {
-    // Shadow
-    canvas.drawCircle(c + const Offset(2.5, 4), _r,
-        Paint()..color = Colors.black.withOpacity(0.32));
+    final double r = isActive ? _r * 1.15 : _r;
+    canvas.drawCircle(
+        c + const Offset(5, 9),
+        r * 0.95,
+        Paint()
+          ..color = Colors.black.withOpacity(0.55)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6));
 
-    // Base colour
     final Color base = isActive
-        ? const Color.fromARGB(255, 212, 175, 95) // gold
+        ? _gold
         : isPast
-            ? const Color.fromARGB(255, 42, 88, 54) // dark green (counted)
-            : const Color.fromARGB(255, 16, 12, 8); // near-black (pending)
+            ? const Color(0xFF23865A) // emerald (counted)
+            : const Color(0xFF3A2A20); // dark wood (pending)
 
-    // Sphere gradient — 3D look
-    final rect = Rect.fromCircle(center: c, radius: _r);
+    final rect = Rect.fromCircle(center: c, radius: r);
     canvas.drawCircle(
         c,
-        _r,
+        r,
         Paint()
           ..shader = RadialGradient(
             center: const Alignment(-0.38, -0.45),
-            radius: 1.0,
+            radius: 0.95,
             colors: [
-              Color.lerp(const Color(0xFFFFFFFF), base, 0.28)!,
+              Color.lerp(base, Colors.white, 0.65)!,
               base,
-              Color.lerp(base, Colors.black, 0.62)!,
+              Color.lerp(base, Colors.black, 0.75)!,
             ],
-            stops: const [0.0, 0.5, 1.0],
+            stops: const [0.0, 0.45, 1.0],
           ).createShader(rect));
 
-    // Specular highlight
-    canvas.drawCircle(
-      c + Offset(-_r * 0.3, -_r * 0.33),
-      _r * 0.27,
+    // Reflected light along the lower edge
+    canvas.drawArc(
+        rect.deflate(2),
+        0.25,
+        1.6,
+        false,
+        Paint()
+          ..color = Colors.white.withOpacity(0.28)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.6
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.5));
+
+    // Glossy highlight
+    canvas.drawOval(
+      Rect.fromCenter(
+          center: c + Offset(-r * 0.32, -r * 0.4),
+          width: r * 0.55,
+          height: r * 0.36),
       Paint()
-        ..color = Colors.white.withOpacity(isActive ? 0.82 : 0.5)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5),
+        ..color = Colors.white.withOpacity(0.75)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.8),
     );
 
     // Gold ring + glow for active
@@ -601,6 +831,9 @@ class CollectionSelectionScreen extends StatelessWidget {
                             border: Border.all(color: _border, width: 1),
                             boxShadow: [
                               BoxShadow(
+                                  color: const Color(0xFFB9C6E2),
+                                  offset: const Offset(0, 5)),
+                              BoxShadow(
                                   color: _navy.withOpacity(0.07),
                                   blurRadius: 10,
                                   offset: const Offset(0, 3))
@@ -652,6 +885,8 @@ class CollectionSelectionScreen extends StatelessWidget {
                                           color: _textMid.withOpacity(0.7)),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis),
+                                  if (_hadith.containsKey(collection.name))
+                                    _hadithLine(collection.name, _textDark),
                                 ],
                               )),
                               const SizedBox(width: 10),
@@ -708,6 +943,9 @@ class CollectionSelectionScreen extends StatelessWidget {
             border: Border.all(color: _gold.withOpacity(0.5), width: 1.5),
             boxShadow: [
               BoxShadow(
+                  color: const Color(0xFF050C20),
+                  offset: const Offset(0, 5)),
+              BoxShadow(
                   color: _navy.withOpacity(0.25),
                   blurRadius: 12,
                   offset: const Offset(0, 4))
@@ -748,6 +986,7 @@ class CollectionSelectionScreen extends StatelessWidget {
                             fontSize: 11, color: _white.withOpacity(0.5)),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis),
+                    _hadithLine('Blank Tasbih', _goldLight),
                   ])),
               const SizedBox(width: 10),
               const Icon(Icons.arrow_forward_ios_rounded,
@@ -768,6 +1007,9 @@ class CollectionSelectionScreen extends StatelessWidget {
             borderRadius: BorderRadius.circular(16),
             border: Border.all(color: _mintGreen.withOpacity(0.5), width: 1.5),
             boxShadow: [
+              BoxShadow(
+                  color: const Color(0xFF0C241A),
+                  offset: const Offset(0, 5)),
               BoxShadow(
                   color: _navy.withOpacity(0.2),
                   blurRadius: 12,
@@ -807,6 +1049,7 @@ class CollectionSelectionScreen extends StatelessWidget {
                     Text('Set your own target number',
                         style: TextStyle(
                             fontSize: 11, color: _white.withOpacity(0.5))),
+                    _hadithLine('Custom Tasbih', _goldLight),
                   ])),
               const SizedBox(width: 10),
               const Icon(Icons.arrow_forward_ios_rounded,
@@ -907,7 +1150,7 @@ class _TasbihCounterScreenState extends State<TasbihCounterScreen>
   bool _leftToRight = true;
 
   late AnimationController _tapCtrl, _completeCtrl;
-  late Animation<double> _tapScale, _completeScale, _completeFade;
+  late Animation<double> _completeScale, _completeFade;
 
   int _beadCount = 0;
   int get _beadTotal => 33;
@@ -917,8 +1160,6 @@ class _TasbihCounterScreenState extends State<TasbihCounterScreen>
     super.initState();
     _tapCtrl = AnimationController(
         vsync: this, duration: const Duration(milliseconds: 120));
-    _tapScale = Tween<double>(begin: 1.0, end: 0.88)
-        .animate(CurvedAnimation(parent: _tapCtrl, curve: Curves.easeInOut));
     _completeCtrl = AnimationController(
         vsync: this, duration: const Duration(milliseconds: 500));
     _completeScale = Tween<double>(begin: 0.5, end: 1.0).animate(
@@ -1007,23 +1248,24 @@ class _TasbihCounterScreenState extends State<TasbihCounterScreen>
       return;
     }
 
+    final item = widget.collection.items[currentIndex];
+    final bool isLast = currentIndex == widget.collection.items.length - 1;
+    if (count >= item.count && isLast) return;
+
     setState(() {
-      final item = widget.collection.items[currentIndex];
-      final bool isLast = currentIndex == widget.collection.items.length - 1;
-      _beadCount = (_beadCount + (_leftToRight ? 1 : -1)) % _beadTotal;
-      if (_beadCount < 0) _beadCount += _beadTotal;
       if (count < item.count) {
         count++;
+        _beadCount = (_beadCount + (_leftToRight ? 1 : -1)) % _beadTotal;
         if (count == item.count) {
           HapticFeedback.mediumImpact();
           _flash();
         }
       } else {
-        if (!isLast) {
-          currentIndex++;
-          count = 1;
-          _savePrefs();
-        }
+        // Moving to the next zikr: it starts at 0
+        currentIndex++;
+        count = 0;
+        _beadCount = 0;
+        _showComplete = false;
       }
     });
     _savePrefs();
@@ -1108,31 +1350,59 @@ class _TasbihCounterScreenState extends State<TasbihCounterScreen>
           const SizedBox(height: 10),
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            constraints: BoxConstraints(
+                maxHeight: MediaQuery.of(context).size.height * 0.24),
             decoration: BoxDecoration(
-              color: _navyMid,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: _gold.withOpacity(0.35), width: 1.5),
+              gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [_navyLight, _navyMid, _navy]),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: _gold.withOpacity(0.6), width: 1.5),
+              boxShadow: const [
+                BoxShadow(color: Color(0xFF050C20), offset: Offset(0, 5)),
+                BoxShadow(
+                    color: Colors.black45,
+                    blurRadius: 14,
+                    offset: Offset(0, 9)),
+              ],
             ),
-            child: Column(children: [
-              if (item.arabicPhrase.isNotEmpty)
+            child: SingleChildScrollView(
+              key: ValueKey(currentIndex),
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: Column(children: [
                 Text(item.arabicPhrase,
+                    textAlign: TextAlign.center,
+                    textDirection: TextDirection.rtl,
                     style: const TextStyle(
                         color: _gold,
-                        fontSize: 18,
+                        fontSize: 22,
                         fontWeight: FontWeight.bold,
-                        height: 1.5),
-                    textAlign: TextAlign.center),
-              if (item.phrase.isNotEmpty) ...[
-                const SizedBox(height: 4),
-                Text(item.phrase,
-                    style: TextStyle(
-                        color: _white.withOpacity(0.6),
-                        fontSize: 12,
-                        height: 1.4),
-                    textAlign: TextAlign.center),
-              ],
-            ]),
+                        height: 1.6,
+                        shadows: [
+                          Shadow(color: Colors.black87, offset: Offset(0, 2))
+                        ])),
+                if (item.phrase.isNotEmpty && !col.isCustom) ...[
+                  const SizedBox(height: 4),
+                  Text(item.phrase,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                          color: _white,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          height: 1.4)),
+                  const SizedBox(height: 6),
+                  Text(_meaningOf(item.phrase),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                          color: _goldLight,
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w800,
+                          height: 1.35)),
+                ],
+              ]),
+            ),
           ),
           if (n > 1) ...[
             const SizedBox(height: 10),
@@ -1226,7 +1496,11 @@ class _TasbihCounterScreenState extends State<TasbihCounterScreen>
         },
         behavior: HitTestBehavior.opaque,
         child: Container(
-          color: const Color.fromARGB(255, 5, 12, 36),
+          decoration: const BoxDecoration(
+              gradient: RadialGradient(radius: 1.1, colors: [
+            Color(0xFF1B3570),
+            Color(0xFF050C24)
+          ])),
           child: Stack(children: [
             // Soft radial glow
             Center(
@@ -1266,18 +1540,25 @@ class _TasbihCounterScreenState extends State<TasbihCounterScreen>
                           ),
                         ),
 
-                      // Big count
-                      TweenAnimationBuilder<int>(
-                        tween: IntTween(begin: 0, end: _dc),
-                        duration: const Duration(milliseconds: 150),
-                        builder: (_, val, __) => Text('$val',
-                            style: const TextStyle(
-                                color: _white,
-                                fontSize: 80,
-                                fontWeight: FontWeight.w200,
-                                height: 1.0,
-                                letterSpacing: 2)),
-                      ),
+                      Flexible(
+                          child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: _rolling(
+                                  _dc,
+                                  const TextStyle(
+                                      color: _white,
+                                      fontSize: 88,
+                                      fontWeight: FontWeight.w600,
+                                      height: 1.05,
+                                      shadows: [
+                                        Shadow(
+                                            color: Color(0xFF8A6A25),
+                                            offset: Offset(0, 4)),
+                                        Shadow(
+                                            color: Colors.black54,
+                                            blurRadius: 14,
+                                            offset: Offset(0, 10)),
+                                      ])))),
 
                       // / target
                       if (_tc > 0)
@@ -1343,22 +1624,28 @@ class _TasbihCounterScreenState extends State<TasbihCounterScreen>
                       ),
 
                       // Bead strand — diagonal arc from top-right to bottom-left
-                      SizedBox(
+                      Expanded(
+                        child: SizedBox(
                         width: double.infinity,
-                        height: 180,
                         child: _BeadStrand(
+                            key: ValueKey(currentIndex),
                             totalBeads: _beadTotal,
                             currentBead: _beadCount,
                             leftToRight: _leftToRight),
-                      ),
+                      )),
 
                       const SizedBox(height: 14),
                       Text(
-                          _leftToRight
+                          !widget.collection.isBlank &&
+                                  count >= _tc &&
+                                  currentIndex <
+                                      widget.collection.items.length - 1
+                              ? 'Swipe once more for the next zikr'
+                              : _leftToRight
                               ? 'Swipe right  →  to count'
                               : '←  Swipe left  to count',
                           style: TextStyle(
-                              color: _white.withOpacity(0.22),
+                              color: _white.withOpacity(0.55),
                               fontSize: 11,
                               letterSpacing: 0.5)),
                     ],
@@ -1387,7 +1674,8 @@ class _TasbihCounterScreenState extends State<TasbihCounterScreen>
               ),
             ]),
 
-            if (_showComplete) _flashWidget(),
+            if (_showComplete)
+              Center(child: IgnorePointer(child: _flashWidget())),
           ]),
         ),
       );
@@ -1405,7 +1693,9 @@ class _TasbihCounterScreenState extends State<TasbihCounterScreen>
     return Container(
       color: _offWhite,
       child: Stack(alignment: Alignment.center, children: [
-        Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+        SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
           // Ring
           Stack(alignment: Alignment.center, children: [
             Container(
@@ -1435,7 +1725,9 @@ class _TasbihCounterScreenState extends State<TasbihCounterScreen>
                 width: 160,
                 height: 160,
                 decoration: BoxDecoration(
-                    color: _white,
+                    gradient: const RadialGradient(
+                        center: Alignment(-0.35, -0.45),
+                        colors: [_white, Color(0xFFDCE4F5)]),
                     shape: BoxShape.circle,
                     border: Border.all(
                         color:
@@ -1443,22 +1735,25 @@ class _TasbihCounterScreenState extends State<TasbihCounterScreen>
                         width: 1.5),
                     boxShadow: [
                       BoxShadow(
-                          color: _navy.withOpacity(0.08),
-                          blurRadius: 16,
-                          offset: const Offset(0, 4))
+                          color: _navy.withOpacity(0.3),
+                          blurRadius: 18,
+                          offset: const Offset(0, 10))
                     ]),
                 child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      TweenAnimationBuilder<int>(
-                          tween: IntTween(begin: 0, end: _dc),
-                          duration: const Duration(milliseconds: 150),
-                          builder: (_, val, __) => Text('$val',
-                              style: const TextStyle(
-                                  fontSize: 52,
-                                  fontWeight: FontWeight.bold,
-                                  color: _navy,
-                                  height: 1))),
+                      _rolling(
+                          _dc,
+                          const TextStyle(
+                              fontSize: 56,
+                              fontWeight: FontWeight.w900,
+                              color: _navy,
+                              height: 1,
+                              shadows: [
+                                Shadow(
+                                    color: Color(0x55D4AF5F),
+                                    offset: Offset(0, 3))
+                              ])),
                       Text(
                           _tc > 0
                               ? (widget.collection.isBlank && blankLoops > 0
@@ -1478,32 +1773,29 @@ class _TasbihCounterScreenState extends State<TasbihCounterScreen>
           GestureDetector(
             onTap: _increment,
             child: AnimatedBuilder(
-              animation: _tapScale,
-              builder: (_, __) => Transform.scale(
-                scale: _tapScale.value,
+              animation: _tapCtrl,
+              builder: (_, __) => Transform.translate(
+                offset: Offset(0, 8 * _tapCtrl.value),
                 child: Container(
                   width: 110,
                   height: 110,
                   decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      gradient: LinearGradient(colors: [
-                        isComplete ? _mintGreen : _navy,
-                        isComplete
-                            ? const Color.fromARGB(255, 40, 160, 115)
-                            : _navyLight
-                      ], begin: Alignment.topLeft, end: Alignment.bottomRight),
-                      border: Border.all(
-                          color: isComplete
-                              ? _mintGreen.withOpacity(0.5)
-                              : _gold.withOpacity(0.6),
-                          width: 2),
+                      gradient: RadialGradient(
+                          center: const Alignment(-0.35, -0.5),
+                          radius: 0.9,
+                          colors: isComplete
+                              ? const [Color(0xFF9CF0CF), Color(0xFF1F8A63)]
+                              : const [Color(0xFF3E6BC4), _navy]),
+                      border: Border.all(color: _gold, width: 2.5),
                       boxShadow: [
                         BoxShadow(
-                            color: (isComplete ? _mintGreen : _navy)
-                                .withOpacity(0.35),
-                            blurRadius: 20,
-                            spreadRadius: 2,
-                            offset: const Offset(0, 8))
+                            color: const Color(0xFF8A6A25),
+                            offset: Offset(0, 9 - 8 * _tapCtrl.value)),
+                        BoxShadow(
+                            color: _navy.withOpacity(0.4),
+                            blurRadius: 18,
+                            offset: Offset(0, 16 - 10 * _tapCtrl.value)),
                       ]),
                   child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -1556,8 +1848,8 @@ class _TasbihCounterScreenState extends State<TasbihCounterScreen>
                 textColor: _gold,
                 borderColor: _gold.withOpacity(0.5)),
           ]),
-        ]),
-        if (_showComplete) _flashWidget(),
+        ])),
+        if (_showComplete) IgnorePointer(child: _flashWidget()),
       ]),
     );
   }
@@ -1616,31 +1908,13 @@ class _TasbihCounterScreenState extends State<TasbihCounterScreen>
           required IconData icon,
           required VoidCallback onTap,
           bool isGold = false}) =>
-      GestureDetector(
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
-          decoration: BoxDecoration(
-              color:
-                  isGold ? _gold.withOpacity(0.12) : _navyMid.withOpacity(0.7),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                  color: isGold
-                      ? _gold.withOpacity(0.5)
-                      : _white.withOpacity(0.15),
-                  width: 1.5)),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(icon,
-                size: 16, color: isGold ? _gold : _white.withOpacity(0.6)),
-            const SizedBox(width: 6),
-            Text(label,
-                style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: isGold ? _gold : _white.withOpacity(0.6))),
-          ]),
-        ),
-      );
+      _bottomBtn(
+          label: label,
+          icon: icon,
+          onTap: onTap,
+          bg: _navyMid,
+          textColor: isGold ? _gold : _white,
+          borderColor: isGold ? _gold : _white.withOpacity(0.25));
 
   Widget _bottomBtn(
           {required String label,
@@ -1649,30 +1923,20 @@ class _TasbihCounterScreenState extends State<TasbihCounterScreen>
           required Color bg,
           required Color textColor,
           required Color borderColor}) =>
-      GestureDetector(
+      _Raised(
         onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
-          decoration: BoxDecoration(
-              color: bg,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: borderColor, width: 1.5),
-              boxShadow: [
-                BoxShadow(
-                    color: _navy.withOpacity(0.08),
-                    blurRadius: 8,
-                    offset: const Offset(0, 3))
-              ]),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(icon, size: 16, color: textColor),
-            const SizedBox(width: 6),
-            Text(label,
-                style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: textColor)),
-          ]),
-        ),
+        color: bg,
+        edge: Color.lerp(bg, Colors.black, bg == _white ? 0.2 : 0.55)!,
+        border: borderColor,
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(icon, size: 16, color: textColor),
+          const SizedBox(width: 6),
+          Text(label,
+              style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: textColor)),
+        ]),
       );
 
   Widget _statChip({required String label, required String value}) => Container(

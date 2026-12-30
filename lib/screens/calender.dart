@@ -62,14 +62,31 @@ Future<void> saveDailyActivitiesToSharedPreferences(
   await prefs.setString('daily_activities', serializedActivities);
 }
 
+class _HijriDay {
+  final String date; // dd-MM-yyyy, as Aladhan returns it
+  final List<String> holidays;
+  const _HijriDay(this.date, this.holidays);
+}
+
 class _CalendarScreenState extends State<CalendarScreen> {
-  Map<DateTime, String> _hijriDates = {};
-  List<Map<String, dynamic>> _importantDates = [];
-  bool _isLoading = true;
+  // Aladhan's default Hijri tables cover 1937 to 2077.
+  static final DateTime _firstDay = DateTime(1938, 1, 1);
+  static final DateTime _lastDay = DateTime(2076, 12, 31);
+  static const List<String> _hijriMonths = [
+    'Muh', 'Safar', 'Rabi I', 'Rabi II', 'Jum I', 'Jum II',
+    'Rajab', 'Shaban', 'Ramadan', 'Shawwal', 'Qadah', 'Hijjah',
+  ];
+
+  // Unadjusted data, one entry per Gregorian month: "2027-3" -> day -> data.
+  // Static, so reopening the screen is instant.
+  static final Map<String, Map<int, _HijriDay>> _months = {};
+  final Map<String, Future<void>> _inFlight = {};
+  final Set<String> _failed = {};
+  SharedPreferences? _prefs; // null until saved activities have loaded
   DateTime _focusedDay = DateTime.now();
 
-  // ── Hijri calendar adjustment (Aladhan ?adjustment= param) ───────────────
-  // -2 to +2 days, 0 = default. Persisted in SharedPreferences.
+  // ── Hijri calendar adjustment ────────────────────────────────────────────
+  // -2 to +2 days, applied on the device, so changing it is instant.
   int _hijriAdjustment = 0;
   static const String _kAdjustmentKey = 'hijri_adjustment';
 
@@ -82,165 +99,152 @@ class _CalendarScreenState extends State<CalendarScreen> {
   Future<void> _initializeData() async {
     final prefs = await SharedPreferences.getInstance();
     _hijriAdjustment = prefs.getInt(_kAdjustmentKey) ?? 0;
-    await loadDailyActivitiesFromSharedPreferences(prefs); // Load activities
-    fetchFullYearHijriCalendar(DateTime.now().year); // Fetch Hijri calendar
-  }
-
-  Future<void> saveHijriCalendarToSharedPreferences(
-      SharedPreferences prefs) async {
-    String hijriDatesJson = jsonEncode(_hijriDates
-        .map((key, value) => MapEntry(key.toIso8601String(), value)));
-    String importantDatesJson = jsonEncode(_importantDates.map((event) => {
-          'date': event['date'].toIso8601String(),
-          'event': event['event'],
-        }));
-
-    await prefs.setString('hijri_dates', hijriDatesJson);
-    await prefs.setString('important_dates', importantDatesJson);
-  }
-
-  Future<bool> loadHijriCalendarFromSharedPreferences(
-      SharedPreferences prefs) async {
-    String? hijriDatesJson = prefs.getString('hijri_dates');
-    String? importantDatesJson = prefs.getString('important_dates');
-
-    if (hijriDatesJson != null && importantDatesJson != null) {
-      Map<String, dynamic> hijriDatesMap = jsonDecode(hijriDatesJson);
-      _hijriDates = hijriDatesMap
-          .map((key, value) => MapEntry(DateTime.parse(key), value));
-
-      List<dynamic> importantDatesList = jsonDecode(importantDatesJson);
-      _importantDates = importantDatesList.map<Map<String, dynamic>>((event) {
-        return {
-          'date': DateTime.parse(event['date']),
-          'event': event['event'],
-        };
-      }).toList();
-
-      return true;
+    await loadDailyActivitiesFromSharedPreferences(prefs);
+    if (!mounted) return;
+    setState(() => _prefs = prefs);
+    await _loadAround(_focusedDay);
+    // Quietly save the next 12 months for offline use.
+    final now = DateTime.now();
+    for (int i = 2; i <= 12 && mounted; i++) {
+      await _loadMonth(DateTime(now.year, now.month + i));
     }
-
-    return false;
   }
 
   Future<void> loadDailyActivitiesFromSharedPreferences(
       SharedPreferences prefs) async {
-    String? serializedActivities = prefs.getString('daily_activities');
-
-    if (serializedActivities != null) {
-      Map<String, dynamic> activitiesMap = jsonDecode(serializedActivities);
-
-      activitiesMap.forEach((key, value) {
-        DateTime date = DateTime.parse(key);
-        Map<String, dynamic> activityMap = jsonDecode(value);
-        dailyActivities[date] = DailyActivity.fromMap(activityMap);
-      });
-    }
+    final String? serialized = prefs.getString('daily_activities');
+    if (serialized == null) return;
+    final Map<String, dynamic> activities = jsonDecode(serialized);
+    activities.forEach((key, value) {
+      dailyActivities[DateTime.parse(key)] =
+          DailyActivity.fromMap(jsonDecode(value));
+    });
   }
 
-  Future<void> fetchHijriCalendar(int month, int year) async {
-    final prefs = await SharedPreferences.getInstance();
+  String _key(DateTime d) => '${d.year}-${d.month}';
 
-    await loadDailyActivitiesFromSharedPreferences(prefs);
+  Future<void> _loadAround(DateTime month) async {
+    await _loadMonth(month); // visible month first
+    await Future.wait([
+      _loadMonth(DateTime(month.year, month.month - 1)),
+      _loadMonth(DateTime(month.year, month.month + 1)),
+    ]);
+  }
 
-    bool dataLoaded = await loadHijriCalendarFromSharedPreferences(prefs);
-    if (dataLoaded) {
-      setState(() => _isLoading = false);
-      return;
-    }
+  Future<void> _loadMonth(DateTime month) {
+    final key = _key(month);
+    if (_prefs == null || _months.containsKey(key)) return Future.value();
+    return _inFlight[key] ??=
+        _fetchMonth(month).whenComplete(() => _inFlight.remove(key));
+  }
 
-    final String url = 'https://api.aladhan.com/v1/gToHCalendar/$month/$year'
-        '${_hijriAdjustment != 0 ? '?adjustment=$_hijriAdjustment' : ''}';
+  Future<void> _fetchMonth(DateTime month) async {
+    final key = _key(month);
+    final cacheKey = 'hijri_v2_$key';
+    if (mounted) setState(() => _failed.remove(key));
 
     try {
-      final response = await http.get(Uri.parse(url));
-
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        if (data['code'] == 200) {
-          List<dynamic> dates = data['data'];
-
-          for (var date in dates) {
-            String gregorianDate = date['gregorian']['date'];
-            String hijriDate = date['hijri']['date'];
-
-            DateTime parsedDate = DateTime.parse(
-                "${gregorianDate.substring(6)}-${gregorianDate.substring(3, 5)}-${gregorianDate.substring(0, 2)}");
-            DateTime normalizedDate =
-                DateTime(parsedDate.year, parsedDate.month, parsedDate.day);
-
-            if (!dailyActivities.containsKey(normalizedDate)) {
-              dailyActivities[normalizedDate] = DailyActivity(
-                date: normalizedDate,
-                prayers: {
-                  'Fajr': false,
-                  'Dhuhr': false,
-                  'Asr': false,
-                  'Maghrib': false,
-                  'Isha': false,
-                },
-                isFasting: false,
-                quranPagesRead: 0,
-                zikrCount: false,
-              );
-            }
-
-            _hijriDates[normalizedDate] = hijriDate;
-
-            if (date['hijri'].containsKey('holidays')) {
-              List holidays = date['hijri']['holidays'];
-              if (holidays.isNotEmpty) {
-                for (var holiday in holidays) {
-                  if (!holiday.toLowerCase().contains('urs') &&
-                      !holiday.toLowerCase().contains('birth')) {
-                    _importantDates.add({
-                      'date': normalizedDate,
-                      'event': holiday,
-                    });
-                  }
-                }
-              }
-            }
-          }
-
-          await saveHijriCalendarToSharedPreferences(prefs);
-        } else {
-          print("Error: ${data['status']}");
-        }
+      final cached = _prefs!.getString(cacheKey);
+      if (cached != null) {
+        final Map<String, dynamic> map = jsonDecode(cached);
+        _months[key] = map.map((day, v) => MapEntry(int.parse(day),
+            _HijriDay(v[0] as String, List<String>.from(v[1]))));
       } else {
-        print("Failed to load calendar: ${response.statusCode}");
+        final response = await http
+            .get(Uri.parse('https://api.aladhan.com/v1/gToHCalendar/'
+                '${month.month}/${month.year}'))
+            .timeout(const Duration(seconds: 10));
+        if (response.statusCode != 200) {
+          throw Exception('HTTP ${response.statusCode}');
+        }
+        final Map<int, _HijriDay> days = {};
+        for (final item in jsonDecode(response.body)['data']) {
+          final int day =
+              int.parse(item['gregorian']['date'].substring(0, 2));
+          final holidays =
+              List<String>.from(item['hijri']['holidays'] ?? const [])
+                  .where((h) =>
+                      !h.toLowerCase().contains('urs') &&
+                      !h.toLowerCase().contains('birth'))
+                  .toList();
+          days[day] = _HijriDay(item['hijri']['date'], holidays);
+        }
+        _months[key] = days;
+        await _prefs!.setString(
+            cacheKey,
+            jsonEncode(days.map(
+                (d, v) => MapEntry('$d', [v.date, v.holidays]))));
       }
     } catch (e) {
-      print("Exception: $e");
+      debugPrint('Hijri load failed for $key: $e');
+      _failed.add(key);
     }
-
-    if (mounted) {
-      setState(() => _isLoading = false);
-    }
+    if (mounted) setState(() {});
   }
 
-  Future<void> fetchFullYearHijriCalendar(int year) async {
-    for (int month = 1; month <= 12; month++) {
-      await fetchHijriCalendar(month, year);
-    }
-    final prefs = await SharedPreferences.getInstance();
-    await loadDailyActivitiesFromSharedPreferences(prefs);
-    if (mounted) {
-      setState(() => _isLoading = false);
-    }
+  // +1 means this day shows what would normally be tomorrow's Hijri date.
+  _HijriDay? _dataFor(DateTime day) {
+    final src = DateTime(day.year, day.month, day.day + _hijriAdjustment);
+    return _months[_key(src)]?[src.day];
   }
 
-  // ── Clear cached hijri data and re-fetch with new adjustment ─────────────
-  Future<void> _clearAndRefetch() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove('hijri_dates');
-    await prefs.remove('important_dates');
-    setState(() {
-      _hijriDates = {};
-      _importantDates = [];
-      _isLoading = true;
-    });
-    await fetchFullYearHijriCalendar(DateTime.now().year);
+  String _hijriLabel(DateTime day) {
+    final data = _dataFor(day);
+    if (data == null) return '';
+    final parts = data.date.split('-');
+    return '${int.parse(parts[0])} ${_hijriMonths[int.parse(parts[1]) - 1]}';
+  }
+
+  // The months whose data is needed to draw this one.
+  List<DateTime> _neededFor(DateTime m) => [
+        DateTime(m.year, m.month, 1 + _hijriAdjustment),
+        DateTime(m.year, m.month, 15),
+        DateTime(m.year, m.month + 1, _hijriAdjustment),
+      ];
+
+  void _goTo(DateTime day) {
+    setState(() => _focusedDay = day);
+    _loadAround(day);
+  }
+
+  // ── Jump to any month and year ───────────────────────────────────────────
+  Future<void> _pickMonth() async {
+    int year = _focusedDay.year;
+    final picked = await showDialog<DateTime>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => AlertDialog(
+          title: DropdownButton<int>(
+            value: year,
+            isExpanded: true,
+            menuMaxHeight: 300,
+            items: [
+              for (int y = _firstDay.year; y <= _lastDay.year; y++)
+                DropdownMenuItem(value: y, child: Text('$y'))
+            ],
+            onChanged: (y) => setS(() => year = y!),
+          ),
+          content: Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              for (int m = 1; m <= 12; m++)
+                ActionChip(
+                  label: Text(DateFormat.MMM().format(DateTime(year, m))),
+                  onPressed: () => Navigator.pop(ctx, DateTime(year, m)),
+                )
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, DateTime.now()),
+              child: const Text('Go to today'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (picked != null && mounted) _goTo(picked);
   }
 
   // ── Calendar settings bottom sheet ───────────────────────────────────────
@@ -515,8 +519,9 @@ class _CalendarScreenState extends State<CalendarScreen> {
                         if (tempAdj == _hijriAdjustment) return;
                         final prefs = await SharedPreferences.getInstance();
                         await prefs.setInt(_kAdjustmentKey, tempAdj);
+                        if (!mounted) return;
                         setState(() => _hijriAdjustment = tempAdj);
-                        await _clearAndRefetch();
+                        await _loadAround(_focusedDay);
                       },
                       style: ElevatedButton.styleFrom(
                         backgroundColor: navy,
@@ -557,19 +562,30 @@ class _CalendarScreenState extends State<CalendarScreen> {
     const Color textMid = Color.fromARGB(255, 90, 115, 160);
     const Color border = Color.fromARGB(255, 210, 220, 240);
 
-    final filteredImportantDates = _importantDates.where((event) {
-      DateTime eventDate = event['date'];
-      return eventDate.month == _focusedDay.month &&
-          eventDate.year == _focusedDay.year;
-    }).toList();
+    final needed = _neededFor(_focusedDay);
+    final bool failed = needed.any((m) => _failed.contains(_key(m)));
+    final bool loading =
+        !failed && needed.any((m) => !_months.containsKey(_key(m)));
+
+    final int dayCount =
+        DateTime(_focusedDay.year, _focusedDay.month + 1, 0).day;
+    final filteredImportantDates = <Map<String, dynamic>>[
+      for (int d = 1; d <= dayCount; d++)
+        for (final name in _dataFor(
+                    DateTime(_focusedDay.year, _focusedDay.month, d))
+                ?.holidays ??
+            const <String>[])
+          {
+            'date': DateTime(_focusedDay.year, _focusedDay.month, d),
+            'event': name,
+          }
+    ];
 
     return Scaffold(
       backgroundColor: navy,
       appBar: buildAppBar(
           context, 'Calendar', const MoreOptionsScreen(), screenFrom),
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator(color: gold))
-          : Column(
+      body: Column(
               children: [
                 // ── HERO — calendar lives here ──────────────────────────
                 Container(
@@ -605,14 +621,13 @@ class _CalendarScreenState extends State<CalendarScreen> {
                             Icon(Icons.touch_app_outlined,
                                 size: 16, color: gold.withOpacity(0.75)),
                             const SizedBox(width: 7),
-                            Text(
-                              'Select a date to set or view your daily activities',
-                              style: TextStyle(
-                                fontSize: 14,
-                                color: white,
+                            const Expanded(
+                              child: Text(
+                                'Select a date to set or view your daily activities',
+                                style: TextStyle(fontSize: 13, color: white),
                               ),
                             ),
-                            const Spacer(),
+                            const SizedBox(width: 8),
                             GestureDetector(
                               onTap: _openCalendarSettings,
                               child: Container(
@@ -651,16 +666,18 @@ class _CalendarScreenState extends State<CalendarScreen> {
                       // TableCalendar
                       TableCalendar(
                         focusedDay: _focusedDay,
-                        firstDay: DateTime(_focusedDay.year, 1, 1),
-                        lastDay: DateTime(_focusedDay.year, 12, 31),
+                        firstDay: _firstDay,
+                        lastDay: _lastDay,
+                        onHeaderTapped: (_) => _pickMonth(),
                         calendarFormat: CalendarFormat.month,
                         availableCalendarFormats: const {
                           CalendarFormat.month: 'Month',
                         },
-                        onPageChanged: (day) =>
-                            setState(() => _focusedDay = day),
+                        onPageChanged: _goTo,
 
                         onDaySelected: (selectedDay, focusedDay) async {
+                          // Don't overwrite saved data before it has loaded.
+                          if (_prefs == null) return;
                           DateTime normalizedDay = DateTime(selectedDay.year,
                               selectedDay.month, selectedDay.day);
                           DailyActivity? selectedActivity =
@@ -751,7 +768,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                         calendarBuilders: CalendarBuilders(
                           defaultBuilder: (context, day, focusedDay) {
                             final norm = DateTime(day.year, day.month, day.day);
-                            final String hijri = _hijriDates[norm] ?? "";
+                            final String hijri = _hijriLabel(norm);
                             final DailyActivity? activity =
                                 dailyActivities[norm];
                             final int done = activity != null
@@ -777,7 +794,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                           // Today
                           todayBuilder: (context, day, focusedDay) {
                             final norm = DateTime(day.year, day.month, day.day);
-                            final String hijri = _hijriDates[norm] ?? "";
+                            final String hijri = _hijriLabel(norm);
                             final DailyActivity? activity =
                                 dailyActivities[norm];
                             final int done = activity != null
@@ -801,7 +818,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                           // Selected
                           selectedBuilder: (context, day, focusedDay) {
                             final norm = DateTime(day.year, day.month, day.day);
-                            final String hijri = _hijriDates[norm] ?? "";
+                            final String hijri = _hijriLabel(norm);
                             final DailyActivity? activity =
                                 dailyActivities[norm];
                             final int done = activity != null
@@ -822,6 +839,22 @@ class _CalendarScreenState extends State<CalendarScreen> {
                           },
                         ),
                       ),
+                      SizedBox(
+                        height: 2,
+                        child: loading
+                            ? const LinearProgressIndicator(
+                                color: gold,
+                                backgroundColor: Colors.transparent)
+                            : null,
+                      ),
+                      if (failed)
+                        TextButton.icon(
+                          onPressed: () => _loadAround(_focusedDay),
+                          icon: const Icon(Icons.refresh, color: gold),
+                          label: const Text(
+                              "Couldn't load Hijri dates. Tap to retry",
+                              style: TextStyle(color: gold)),
+                        ),
                     ],
                   ),
                 ),
@@ -876,7 +909,13 @@ class _CalendarScreenState extends State<CalendarScreen> {
 
                         // List or empty state
                         Expanded(
-                          child: filteredImportantDates.isEmpty
+                          child: loading
+                              ? _skeletonList(border)
+                              : failed && filteredImportantDates.isEmpty
+                              ? const Center(
+                                  child: Text('Events unavailable right now',
+                                      style: TextStyle(color: textMid)))
+                              : filteredImportantDates.isEmpty
                               ? Center(
                                   child: Column(
                                     mainAxisAlignment: MainAxisAlignment.center,
@@ -917,11 +956,14 @@ class _CalendarScreenState extends State<CalendarScreen> {
                                             DateTime.now().year,
                                             DateTime.now().month,
                                             DateTime.now().day));
-                                    final int daysUntil = eventDate
-                                        .difference(DateTime(
-                                            DateTime.now().year,
-                                            DateTime.now().month,
-                                            DateTime.now().day))
+                                    // UTC avoids 23-hour days at clock changes.
+                                    final now = DateTime.now();
+                                    final int daysUntil = DateTime.utc(
+                                            eventDate.year,
+                                            eventDate.month,
+                                            eventDate.day)
+                                        .difference(DateTime.utc(
+                                            now.year, now.month, now.day))
                                         .inDays;
 
                                     return Padding(
@@ -1062,7 +1104,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                                                     width: 1),
                                               ),
                                               child: Text(
-                                                daysUntil == 0
+                                                daysUntil == 1
                                                     ? 'Tomorrow'
                                                     : 'In ${daysUntil}d',
                                                 style: const TextStyle(
@@ -1085,6 +1127,33 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 ),
               ],
             ),
+    );
+  }
+
+  // ── Placeholder rows while events load ────────────────────────────────
+  Widget _skeletonList(Color tone) {
+    Widget box(double w, double h) => Container(
+        width: w,
+        height: h,
+        decoration: BoxDecoration(
+            color: tone.withOpacity(0.7),
+            borderRadius: BorderRadius.circular(8)));
+    return ListView(
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      children: [
+        for (int i = 0; i < 3; i++)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Row(children: [
+              box(46, 46),
+              const SizedBox(width: 12),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [box(160, 13), const SizedBox(height: 8), box(100, 10)],
+              ),
+            ]),
+          ),
+      ],
     );
   }
 

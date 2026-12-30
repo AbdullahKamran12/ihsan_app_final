@@ -294,6 +294,18 @@ class prayerTimeSettingsScreenState extends State<prayerTimeSettingsScreen> {
                     builder: (_) => const adjustTimeSettingsScreen()),
               ),
             ),
+            _settingsTile(
+              icon: Icons.access_time_rounded,
+              iconBg: _skyLight,
+              iconColor: _navy,
+              title: 'Time Format',
+              subtitle:
+                  use12h ? '12-hour (e.g. 5:23 AM)' : '24-hour (e.g. 05:23)',
+              onTap: () async {
+                setState(() => use12h = !use12h);
+                await saveUse12h();
+              },
+            ),
             const SizedBox(height: 20),
             _sectionLabel('CALCULATION'),
             _settingsTile(

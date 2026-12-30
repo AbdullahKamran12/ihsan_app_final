@@ -26,6 +26,17 @@ int asrAdj = 0;
 int maghribAdj = 0;
 int ishaAdj = 0;
 
+bool use12h = false; // false = 24h (current behaviour, unchanged default)
+
+Future<void> saveUse12h() async {
+  final prefs = await SharedPreferences.getInstance();
+  await prefs.setBool('use12h', use12h);
+}
+
+Future<void> loadUse12h() async {
+  final prefs = await SharedPreferences.getInstance();
+  use12h = prefs.getBool('use12h') ?? false;
+}
 // ==================== MOSQUE PREFERENCE HELPERS ====================
 
 Future<void> saveLocalMosqueId(String mosqueId) async {
@@ -351,6 +362,18 @@ DateTime stringToDateTime(String time) {
 
 String dateTimeToString(DateTime time) {
   return DateFormat.Hm().format(time);
+}
+
+String formatDisplayTime(String time24) {
+  try {
+    final dt =
+        DateFormat.Hm().parse(time24); // same parser already used everywhere
+    return use12h
+        ? DateFormat('h:mm a').format(dt)
+        : DateFormat('HH:mm').format(dt);
+  } catch (e) {
+    return time24; // fail-safe: show raw value rather than crash
+  }
 }
 
 List<String> adjustPrayerTimesIndividually(

@@ -206,6 +206,7 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen> {
       enable: enabling,
       prayerDateTime: prayerDT,
     );
+    await PrayerScheduler.scheduleNow(beginningTimes: {}, jamaahTimes: {});
 
     if (!mounted) return;
 
@@ -244,6 +245,7 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen> {
         enable: false,
         minutesBefore: notifJamaahMins[index],
       );
+      await PrayerScheduler.scheduleNow(beginningTimes: {}, jamaahTimes: {});
 
       if (!mounted) return;
       setState(() {
@@ -300,6 +302,7 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen> {
       minutesBefore: minutes,
       jamaahDateTime: jamaahDT,
     );
+    await PrayerScheduler.scheduleNow(beginningTimes: {}, jamaahTimes: {});
 
     if (!mounted) return;
     setState(() {

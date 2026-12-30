@@ -1,14 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:ihsan_app_final/screens/dailyActivities.dart';
-import 'package:ihsan_app_final/screens/uploadMosque.dart';
+import 'package:ihsan_app_final/screens/dbMosquePicker.dart';
 import 'package:ihsan_app_final/screens/adminSubmissionsScreen.dart';
-import 'package:ihsan_app_final/screens/userphotosubmit.dart';
 import 'package:ihsan_app_final/screens/photoupload.dart';
 import 'package:intl/intl.dart';
 import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
-import 'package:geolocator/geolocator.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -16,7 +14,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:async';
 import 'package:uuid/uuid.dart';
 import 'package:flutter/foundation.dart';
-import 'package:ihsan_app_final/utils/api_keys.dart';
 
 import 'package:ihsan_app_final/sharedWidgets.dart';
 import 'package:ihsan_app_final/screens/moreoptionsScreen.dart';
@@ -419,7 +416,7 @@ class _HomeScreenState extends State<HomeScreen>
             children: [
               CircularProgressIndicator(),
               SizedBox(width: 16),
-              Text("Retrieving location...\nMay take a couple minutes"),
+              Text("Loading..."),
             ],
           ),
         );
@@ -458,8 +455,9 @@ class _HomeScreenState extends State<HomeScreen>
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'How would you like your beginning times to be calculated?',
+              Text(
+                'How would you like your beginning times to be calculated? '
+                '$_locationNotice',
                 style: TextStyle(
                     color: Color.fromARGB(255, 90, 115, 160),
                     fontSize: 13,
@@ -472,18 +470,8 @@ class _HomeScreenState extends State<HomeScreen>
                 icon: Icons.edit_outlined,
                 iconBg: const Color.fromARGB(255, 220, 240, 255),
                 iconColor: const Color.fromARGB(255, 10, 25, 60),
-                title: 'Type City',
-                subtitle: 'Manually search for your city',
-              ),
-              const SizedBox(height: 8),
-              _locationOption(
-                context: context,
-                value: 1,
-                icon: Icons.my_location_rounded,
-                iconBg: const Color.fromARGB(255, 210, 245, 232),
-                iconColor: const Color.fromARGB(255, 30, 140, 105),
-                title: 'Use GPS',
-                subtitle: 'Automatically detect your location',
+                title: 'Select City or Town',
+                subtitle: 'Choose from our list',
               ),
               const SizedBox(height: 8),
               _locationOption(
@@ -579,303 +567,146 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
-  Future<void> showTownInputDialog(BuildContext context) async {
-    TextEditingController textController = TextEditingController();
-    List<Map<String, dynamic>> citySuggestions = [];
-    Timer? debounceTimer;
-    bool hasLoadedOptions = false;
-    bool hasSelectedOption = false;
+  // ── TEMPORARY: manual city selection (no GPS / Google Maps) ──────────────
+  static const String _locationNotice =
+      "Exact location isn't available just yet. We're working on it. "
+      'For now, your prayer times are based on the city you choose.';
 
-    Future<void> getCitySuggestions(String input) async {
-      if (input.isEmpty) return;
+  void _showNotice([String message = _locationNotice]) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(message, style: const TextStyle(color: Colors.white)),
+      backgroundColor: const Color.fromARGB(255, 18, 42, 95),
+      behavior: SnackBarBehavior.floating,
+      duration: const Duration(seconds: 4),
+    ));
+  }
 
-      final String apiKey = await ApiKeys.getMapsKey();
-      // Using Places Autocomplete API instead of Geocoding
-      final String url =
-          'https://maps.googleapis.com/maps/api/place/autocomplete/json?input=$input&types=(cities)&key=$apiKey';
-
-      try {
-        final response = await http.get(Uri.parse(url));
-
-        if (response.statusCode == 200) {
-          final data = jsonDecode(response.body);
-
-          if (data['predictions'] != null &&
-              (data['predictions'] as List).isNotEmpty) {
-            citySuggestions.clear();
-
-            final resultsToShow = (data['predictions'] as List).take(10);
-
-            for (var prediction in resultsToShow) {
-              String displayName = '';
-              String fullDisplayName = prediction['description'];
-
-              // Extract the main city name from structured_formatting
-              if (prediction['structured_formatting'] != null) {
-                displayName =
-                    prediction['structured_formatting']['main_text'] ?? '';
-              }
-
-              // If no structured formatting, fall back to description
-              if (displayName.isEmpty) {
-                displayName = prediction['description'].split(',')[0];
-              }
-
-              // Check for duplicates based on display name only
-              bool isDuplicate = citySuggestions.any(
-                (suggestion) => suggestion['displayName'] == displayName,
-              );
-
-              if (displayName.isNotEmpty && !isDuplicate) {
-                citySuggestions.add({
-                  'displayName': displayName,
-                  'fullDisplayName': fullDisplayName,
-                  'place_id': prediction['place_id'], // Store for later use
-                });
-              }
-            }
-            if (!mounted) return;
-            setState(() {});
-          }
-        }
-      } catch (e) {
-        debugPrint('Error fetching city suggestions: $e');
-      }
+  /// Searchable A–Z list of every city/town that has a mosque in the database.
+  Future<String?> _pickCity({bool canCancel = true}) async {
+    List<String> cities = [];
+    try {
+      final snapshot = await _firestore.collection('mosques').get();
+      cities = snapshot.docs
+          .map((d) => (d.data()['city'] ?? '').toString())
+          .where((c) => c.trim().isNotEmpty)
+          .toSet()
+          .toList()
+        ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    } catch (e) {
+      debugPrint('City list error: $e');
+    }
+    if (!mounted) return null;
+    if (cities.isEmpty) {
+      _showNotice("Couldn't load cities. Check your connection and try again.");
+      return null;
     }
 
-    bool isLoadingBool = false;
-
-    await showDialog(
+    String query = '';
+    return showDialog<String>(
       context: context,
-      builder: (BuildContext context) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            return AlertDialog(
-              title: const Text("Enter Town Name"),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Autocomplete<Map<String, dynamic>>(
-                    optionsBuilder: (TextEditingValue value) async {
-                      debounceTimer?.cancel();
-
-                      if (value.text.isEmpty) {
-                        citySuggestions.clear();
-                        hasLoadedOptions = false;
-                        hasSelectedOption = false;
-                        setDialogState(() {});
-                        return const Iterable<Map<String, dynamic>>.empty();
-                      }
-
-                      hasSelectedOption = false;
-
-                      final completer =
-                          Completer<Iterable<Map<String, dynamic>>>();
-
-                      setDialogState(() {
-                        isLoadingBool = true;
-                        hasLoadedOptions = false;
-                      });
-
-                      debounceTimer = Timer(
-                        const Duration(seconds: 1),
-                        () async {
-                          await getCitySuggestions(value.text);
-                          setDialogState(() {
-                            isLoadingBool = false;
-                            hasLoadedOptions = citySuggestions.isNotEmpty;
-                          });
-                          completer.complete(citySuggestions);
-                        },
-                      );
-
-                      return completer.future;
-                    },
-                    displayStringForOption: (Map<String, dynamic> option) =>
-                        option['fullDisplayName'],
-                    onSelected: (Map<String, dynamic> selectedCity) {
-                      textController.text = selectedCity['displayName'];
-                      townName = selectedCity['displayName'];
-                      hasSelectedOption = true;
-                      setDialogState(() {});
-                    },
-                    fieldViewBuilder:
-                        (context, controller, focusNode, onEditingComplete) {
-                      return TextField(
-                        controller: controller,
-                        focusNode: focusNode,
-                        decoration: const InputDecoration(
-                          hintText: "Enter town name",
-                          helperText: "Start typing and wait for suggestions",
-                        ),
-                        onEditingComplete: onEditingComplete,
-                      );
-                    },
-                    optionsViewBuilder: (
-                      BuildContext context,
-                      AutocompleteOnSelected<Map<String, dynamic>> onSelected,
-                      Iterable<Map<String, dynamic>> options,
-                    ) {
-                      if (isLoadingBool) {
-                        return Align(
-                          alignment: Alignment.topLeft,
-                          child: Material(
-                            elevation: 4.0,
-                            child: Container(
-                              width: 300,
-                              padding: const EdgeInsets.all(16.0),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: const [
-                                  CircularProgressIndicator(),
-                                  SizedBox(width: 8),
-                                  Text("Loading options..."),
-                                ],
-                              ),
-                            ),
-                          ),
-                        );
-                      }
-
-                      if (options.isEmpty) {
-                        return Align(
-                          alignment: Alignment.topLeft,
-                          child: Material(
-                            elevation: 4.0,
-                            child: Container(
-                              width: 300,
-                              padding: const EdgeInsets.all(16.0),
-                              child: const Text("No results found"),
-                            ),
-                          ),
-                        );
-                      }
-
-                      return Align(
-                        alignment: Alignment.topLeft,
-                        child: Material(
-                          elevation: 4.0,
-                          child: Container(
-                            width: 300,
-                            constraints: const BoxConstraints(
-                              maxHeight: 250,
-                            ),
-                            child: ListView.builder(
-                              padding: const EdgeInsets.all(8.0),
-                              shrinkWrap: true,
-                              itemCount: options.length,
-                              itemBuilder: (BuildContext context, int index) {
-                                final option = options.elementAt(index);
-                                return ListTile(
-                                  title: Text(
-                                    option['fullDisplayName'],
-                                    style: const TextStyle(
-                                      fontSize: 14,
-                                    ),
-                                  ),
-                                  onTap: () {
-                                    onSelected(option);
-                                  },
-                                );
-                              },
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ],
+      barrierDismissible: canCancel,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, setDialogState) {
+        final matches = cities
+            .where((c) => c.toLowerCase().contains(query.toLowerCase()))
+            .toList();
+        return AlertDialog(
+          title: const Text('Select your city or town'),
+          content: SizedBox(
+            width: double.maxFinite,
+            height: 420,
+            child: Column(children: [
+              const Text(_locationNotice, style: TextStyle(fontSize: 12)),
+              TextField(
+                decoration: const InputDecoration(
+                    hintText: 'Search', prefixIcon: Icon(Icons.search)),
+                onChanged: (v) => setDialogState(() => query = v.trim()),
               ),
-              actions: [
-                TextButton(
-                  onPressed: () {
-                    debounceTimer?.cancel();
-                    Navigator.of(context).pop();
-                  },
-                  child: const Text("Cancel"),
-                ),
-                isLoadingBool
-                    ? const Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 8,
-                        ),
-                        child: SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        ),
-                      )
-                    : TextButton(
-                        onPressed: hasSelectedOption
-                            ? () async {
-                                debounceTimer?.cancel();
-                                townName = textController.text;
-                                setDialogState(
-                                  () => isLoadingBool = true,
-                                ); // ← trigger spinner
-                                if (await isConnected()) {
-                                  List<double> latLng = await getLatLngFromCity(
-                                    townName,
-                                  );
-                                  latitude = latLng[0];
-                                  longitude = latLng[1];
-                                }
-                                await saveLocation(latitude, longitude);
-                                change = true;
-                                await initializeMonthlyPrayerTimes();
-                                await GetData();
-                                Navigator.of(context).pop();
-                              }
-                            : null,
-                        child: Text(
-                          "Update",
-                          style: TextStyle(
-                            color: hasSelectedOption ? null : Colors.grey,
-                          ),
+              Expanded(
+                child: matches.isEmpty
+                    ? const Center(child: Text('No matching city or town'))
+                    : ListView.builder(
+                        itemCount: matches.length,
+                        itemBuilder: (_, i) => ListTile(
+                          title: Text(matches[i]),
+                          onTap: () => Navigator.pop(ctx, matches[i]),
                         ),
                       ),
-              ],
-            );
-          },
+              ),
+            ]),
+          ),
+          actions: [
+            if (canCancel)
+              TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('Cancel')),
+          ],
         );
-      },
+      }),
     );
   }
 
-  Future<void> getCurrentLocation() async {
-    LocationPermission permission = await Geolocator.checkPermission();
-
-    if (permission == LocationPermission.denied) {
-      permission = await Geolocator.requestPermission();
-      if (permission == LocationPermission.denied) {
-        if (await isConnected()) await showTownInputDialog(context);
-        await GetData();
-        return;
-      }
-    }
-
-    if (permission == LocationPermission.deniedForever) {
-      if (await isConnected()) await showTownInputDialog(context);
-      await GetData();
-      return;
-    }
-
+  /// Saves the city. Coordinates for Aladhan are the average of that city's
+  /// mosque GeoPoints, so no geocoding API is needed.
+  Future<bool> _applyCity(String city) async {
     try {
-      Position position = await Geolocator.getCurrentPosition(
-        desiredAccuracy: LocationAccuracy.high,
-      );
-      latitude = position.latitude;
-      longitude = position.longitude;
-      saveLocation(latitude, longitude);
-      if (await isConnected()) {
-        await updateTownNameFromCoordinates(latitude, longitude);
+      final snapshot = await _firestore
+          .collection('mosques')
+          .where('city', isEqualTo: city)
+          .get();
+      final points = snapshot.docs
+          .map((d) => d.data()['location'])
+          .whereType<GeoPoint>()
+          .toList();
+      if (points.isEmpty) {
+        _showNotice('No location is stored for mosques in $city yet.');
+        return false;
       }
-      await saveTownName(townName);
+      latitude =
+          points.fold<double>(0, (t, p) => t + p.latitude) / points.length;
+      longitude =
+          points.fold<double>(0, (t, p) => t + p.longitude) / points.length;
+
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('manual_city', city);
+      await prefs.setDouble('manual_lat', latitude);
+      await prefs.setDouble('manual_lng', longitude);
+      await prefs.setString('user_area', city);
+      await prefs.remove('browse_city');
+      _browseCity = null;
+      userArea = city;
+      townName = city;
+      await saveLocation(latitude, longitude);
+      await saveTownName(city);
+      change = true; // force prayer times to reload
+      if (mounted) setState(() {});
+      return true;
     } catch (e) {
-      print('Failed to get location: $e');
-      if (await isConnected()) await showTownInputDialog(context);
+      debugPrint('Apply city error: $e');
+      _showNotice("Couldn't set your city. Please try again.");
+      return false;
     }
+  }
+
+  /// First-run and "change location" flow. choice: 0 = city, 2 = mosque.
+  Future<void> _chooseLocation(int choice, {required bool canCancel}) async {
+    final city = await _pickCity(canCancel: canCancel);
+    if (city == null || !await _applyCity(city)) return;
+    await clearLocalMosqueId();
+    String method = 'manual';
+    if (choice == 2) {
+      final mosqueId = await _selectMosqueFromCity(city);
+      if (mosqueId != null) {
+        await saveLocalMosqueId(mosqueId);
+        method = 'mosque';
+      }
+    }
+    if (mounted) setState(() => isLoadingMosques = true);
+    await initializeMonthlyPrayerTimes();
+    await GetDataAuto();
+    await _loadNearbyMosques();
+    await _logUserAndLocation(method: method);
+    _showNotice();
   }
 
   Future<String?> _selectMosqueFromCity(String cityName) async {
@@ -935,7 +766,10 @@ class _HomeScreenState extends State<HomeScreen>
         );
         return null;
       }
-      // ── END CHANGE ──
+      mosqueOptions.sort((a, b) => a['name']
+          .toString()
+          .toLowerCase()
+          .compareTo(b['name'].toString().toLowerCase()));
 
       if (!mounted) return null;
       return await showDialog<String>(
@@ -977,159 +811,48 @@ class _HomeScreenState extends State<HomeScreen>
     }
   }
 
-  Future<String?> getUserAreaFromCoordinates(
-    double latitude,
-    double longitude,
-  ) async {
-    try {
-      if (userArea == null) {
-        final String apiKey = await ApiKeys.getMapsKey();
-        final url = 'https://maps.googleapis.com/maps/api/geocode/json'
-            '?latlng=$latitude,$longitude&key=$apiKey';
-
-        final response = await http.get(Uri.parse(url));
-        if (response.statusCode != 200) return null;
-
-        final data = jsonDecode(response.body);
-
-        final compound = data['plus_code']?['compound_code'];
-        if (compound != null) {
-          final parts = compound.split(' ');
-          if (parts.length >= 2) {
-            final area =
-                parts.sublist(1).join(' ').replaceAll(', UK', '').trim();
-
-            final prefs = await SharedPreferences.getInstance();
-            userArea = area;
-            await prefs.setString('user_area', area);
-            return area;
-          }
-        }
-
-        for (var result in data['results'] ?? []) {
-          for (var component in result['address_components']) {
-            final types = List<String>.from(component['types']);
-            if (types.contains('postal_town') ||
-                types.contains('locality') ||
-                types.contains('administrative_area_level_2')) {
-              final area = component['long_name'];
-
-              final prefs = await SharedPreferences.getInstance();
-              userArea = area;
-              await prefs.setString('user_area', area);
-              return area;
-            }
-          }
-        }
-      } else {
-        final prefs = await SharedPreferences.getInstance();
-        userArea = prefs.getString('user_area');
-        return userArea;
-      }
-    } catch (e) {
-      debugPrint('Geocoding failed: $e');
-    }
-    return null;
-  }
-
-  double distanceKm(double lat1, double lon1, double lat2, double lon2) {
-    return Geolocator.distanceBetween(lat1, lon1, lat2, lon2) / 1000;
-  }
-
   Future<List<Map<String, dynamic>>> getNearbyMosquesWithPrayerTimes(
       {String? overrideCity}) async {
-    final firestore = FirebaseFirestore.instance;
-
-    final location = await getLastKnownLocation();
-    if (location == null) return [];
-
-    double userLat = location['latitude']!;
-    double userLng = location['longitude']!;
-
-    if (overrideCity != null) {
-      final latLng = await getLatLngFromCity(overrideCity);
-      userLat = latLng[0];
-      userLng = latLng[1];
-    }
-
-    // When browsing another city, use it directly and don't pollute userArea cache
-    String? searchCity;
-    if (overrideCity != null) {
-      searchCity = overrideCity;
-    } else {
-      if (await isConnected()) {
-        userArea = await getUserAreaFromCoordinates(userLat, userLng);
-      } else {
-        if (mounted) {
-          setState(() {
-            isLoadingMosques = false;
-          });
-        }
-      }
-      searchCity = userArea;
-    }
+    final prefs = await SharedPreferences.getInstance();
+    userArea = prefs.getString('manual_city');
+    final searchCity = overrideCity ?? userArea;
     if (searchCity == null) return [];
 
-    final mosqueSnapshot = await firestore
+    final mosqueSnapshot = await _firestore
         .collection('mosques')
         .where('city', isEqualTo: searchCity)
         .get();
-
     final today = DateTime.now().toIso8601String().substring(0, 10);
 
-    List<Map<String, dynamic>> nearbyMosques = [];
-
+    List<Map<String, dynamic>> result = [];
     for (var doc in mosqueSnapshot.docs) {
-      final data = doc.data();
-      final GeoPoint geo = data['location'];
-
-      final dist = distanceKm(userLat, userLng, geo.latitude, geo.longitude);
-
-      // When browsing another city skip the 10 km filter — user explicitly chose it
-      if (overrideCity == null && dist > 10) continue;
-
-      final prayerDoc = await firestore
-          .collection('mosques')
-          .doc(doc.id)
-          .collection('prayerTimes')
-          .doc(today)
-          .get();
-
+      final prayerDoc =
+          await doc.reference.collection('prayerTimes').doc(today).get();
       if (!prayerDoc.exists) continue;
-
-      nearbyMosques.add({
+      result.add({
         'mosqueId': doc.id,
-        'name': data['name'],
-        'distance': dist,
+        'name': doc.data()['name'] ?? 'Unnamed Mosque',
+        'city': searchCity,
         'prayerTimes': prayerDoc.data(),
       });
     }
 
-    if (_sortByTime) {
-      nearbyMosques.sort((a, b) {
-        final fieldKey = prayerFieldMap[selectedPrayerBox ?? 'Fajr'] ?? 'fajrJ';
-        String toComparable(Map pt) {
-          final raw = (pt[fieldKey] ?? '99:99') as String;
-          final parts = raw.split(':');
-          if (parts.length < 2) return '9999';
-          return parts[0].padLeft(2, '0') + parts[1].padLeft(2, '0');
-        }
-
-        return toComparable(a['prayerTimes'] ?? {})
-            .compareTo(toComparable(b['prayerTimes'] ?? {}));
-      });
-    } else {
-      nearbyMosques.sort(
-        (a, b) => (a['distance'] as double).compareTo(b['distance'] as double),
-      );
-    }
-    if (mounted) {
-      setState(() {
-        isLoadingMosques = false;
-      });
+    final field = prayerFieldMap[selectedPrayerBox ?? 'Fajr'] ?? 'fajrJ';
+    String timeKey(Map<String, dynamic> m) {
+      final parts =
+          ((m['prayerTimes']?[field] ?? '99:99') as String).split(':');
+      if (parts.length < 2) return '9999';
+      return parts[0].padLeft(2, '0') + parts[1].padLeft(2, '0');
     }
 
-    return nearbyMosques;
+    result.sort((a, b) => _sortByTime
+        ? timeKey(a).compareTo(timeKey(b))
+        : a['name']
+            .toString()
+            .toLowerCase()
+            .compareTo(b['name'].toString().toLowerCase()));
+    if (mounted) setState(() => isLoadingMosques = false);
+    return result;
   }
 
   Future<List<Map<String, dynamic>>> getAllMosques() async {
@@ -1250,9 +973,6 @@ class _HomeScreenState extends State<HomeScreen>
 
         updatePrayerTimesList();
         _savePrayerTimesToLocal(todayPrayerTimes!, todayPrayerTimes!.date);
-        if (await isConnected()) {
-          await updateTownNameFromCoordinates(latitude, longitude);
-        }
         if (!mounted) return;
         setState(() => change = false);
       } catch (error) {
@@ -1273,48 +993,6 @@ class _HomeScreenState extends State<HomeScreen>
     } else {
       await prefs.setString('browse_city', city);
     }
-  }
-
-  // ── Fetch city name from current GPS position ──────────────────────────────
-  Future<String?> _getCityFromGPS() async {
-    LocationPermission permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.denied) {
-      permission = await Geolocator.requestPermission();
-    }
-    if (permission == LocationPermission.denied ||
-        permission == LocationPermission.deniedForever) return null;
-    try {
-      final pos = await Geolocator.getCurrentPosition(
-          desiredAccuracy: LocationAccuracy.high);
-      final String apiKey = await ApiKeys.getMapsKey();
-      final url =
-          'https://maps.googleapis.com/maps/api/geocode/json?latlng=${pos.latitude},${pos.longitude}&key=$apiKey';
-      final response = await http.get(Uri.parse(url));
-      if (response.statusCode != 200) return null;
-      final data = jsonDecode(response.body);
-      // Try plus_code first
-      final compound = data['plus_code']?['compound_code'];
-      if (compound != null) {
-        final parts = (compound as String).split(' ');
-        if (parts.length >= 2) {
-          return parts.sublist(1).join(' ').replaceAll(', UK', '').trim();
-        }
-      }
-      // Fall back to address components
-      for (var result in data['results'] ?? []) {
-        for (var comp in result['address_components']) {
-          final types = List<String>.from(comp['types']);
-          if (types.contains('postal_town') ||
-              types.contains('locality') ||
-              types.contains('administrative_area_level_2')) {
-            return comp['long_name'] as String;
-          }
-        }
-      }
-    } catch (e) {
-      debugPrint('GPS city lookup error: $e');
-    }
-    return null;
   }
 
   // ── Jumu'ah city-wide sheet ───────────────────────────────────────────────
@@ -1369,322 +1047,16 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
-  // ── Browse nearby city dialog ─────────────────────────────────────────────
-  // Lets user pick a TEMPORARY city for the nearby mosque jamaat list only.
-  // Does NOT affect beginning times or prayer calculations.
+  // Temporary city for the mosque jamaat list only; beginning times unchanged.
   Future<void> _browseNearbyCityDialog() async {
-    List<Map<String, dynamic>> citySuggestions = [];
-    Timer? debounceTimer;
-    bool hasSelectedOption = false;
-    String? pickedCity;
-    bool isSearchLoading = false;
-    bool isGpsLoading = false;
-
-    Future<void> fetchSuggestions(
-        String input, void Function(void Function()) setS) async {
-      if (input.isEmpty) return;
-      final String apiKey = await ApiKeys.getMapsKey();
-      final url =
-          'https://maps.googleapis.com/maps/api/place/autocomplete/json?input=$input&types=(cities)&key=$apiKey';
-      try {
-        final response = await http.get(Uri.parse(url));
-        if (response.statusCode == 200) {
-          final data = jsonDecode(response.body);
-          citySuggestions.clear();
-          for (var p in (data['predictions'] as List? ?? []).take(10)) {
-            final display =
-                p['structured_formatting']?['main_text'] as String? ??
-                    (p['description'] as String).split(',')[0];
-            if (display.isNotEmpty &&
-                !citySuggestions.any((s) => s['displayName'] == display)) {
-              citySuggestions.add({
-                'displayName': display,
-                'fullDisplayName': p['description'],
-              });
-            }
-          }
-          setS(() {});
-        }
-      } catch (e) {
-        debugPrint('Browse city suggestions: $e');
-      }
-    }
-
-    await showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(builder: (ctx, setS) {
-        return AlertDialog(
-          backgroundColor: const Color.fromARGB(255, 247, 249, 255),
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-          title: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text('Browse Mosque Times',
-                  style: TextStyle(
-                      color: Color.fromARGB(255, 15, 30, 65),
-                      fontWeight: FontWeight.w700,
-                      fontSize: 16)),
-              const SizedBox(height: 4),
-              const Text('Pick a city to see its mosque jamaat times.',
-                  style: TextStyle(
-                      color: Color.fromARGB(255, 90, 115, 160), fontSize: 12)),
-            ],
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // Info banner
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                decoration: BoxDecoration(
-                  color: const Color.fromARGB(255, 220, 240, 255),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                      color: const Color.fromARGB(255, 100, 180, 240)
-                          .withOpacity(0.5)),
-                ),
-                child: const Row(children: [
-                  Icon(Icons.info_outline,
-                      size: 14, color: Color.fromARGB(255, 10, 25, 60)),
-                  SizedBox(width: 7),
-                  Expanded(
-                    child: Text(
-                      'Your beginning times always use your saved location. '
-                      'This only changes which city\'s jamaat times appear below.',
-                      style: TextStyle(
-                          fontSize: 11, color: Color.fromARGB(255, 15, 30, 65)),
-                    ),
-                  ),
-                ]),
-              ),
-              const SizedBox(height: 12),
-              // GPS button
-              GestureDetector(
-                onTap: isGpsLoading
-                    ? null
-                    : () async {
-                        setS(() => isGpsLoading = true);
-                        final city = await _getCityFromGPS();
-                        setS(() => isGpsLoading = false);
-                        if (city != null) {
-                          pickedCity = city;
-                          hasSelectedOption = true;
-                          setS(() {});
-                        }
-                      },
-                child: Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(vertical: 10),
-                  decoration: BoxDecoration(
-                    color: const Color.fromARGB(255, 10, 25, 60),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: isGpsLoading
-                      ? const Center(
-                          child: SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(
-                                  strokeWidth: 2, color: Colors.white)))
-                      : Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            const Icon(Icons.my_location_rounded,
-                                size: 14,
-                                color: Color.fromARGB(255, 212, 175, 95)),
-                            const SizedBox(width: 7),
-                            Text(
-                              pickedCity != null && hasSelectedOption
-                                  ? 'Detected: $pickedCity'
-                                  : 'Use My Current Location',
-                              style: const TextStyle(
-                                  color: Color.fromARGB(255, 212, 175, 95),
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600),
-                            ),
-                          ],
-                        ),
-                ),
-              ),
-              const SizedBox(height: 10),
-              const Row(children: [
-                Expanded(
-                    child: Divider(color: Color.fromARGB(255, 210, 220, 240))),
-                Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 8),
-                  child: Text('or search',
-                      style: TextStyle(
-                          color: Color.fromARGB(255, 90, 115, 160),
-                          fontSize: 11)),
-                ),
-                Expanded(
-                    child: Divider(color: Color.fromARGB(255, 210, 220, 240))),
-              ]),
-              const SizedBox(height: 10),
-              // City search autocomplete
-              Autocomplete<Map<String, dynamic>>(
-                optionsBuilder: (TextEditingValue value) async {
-                  debounceTimer?.cancel();
-                  if (value.text.isEmpty) {
-                    citySuggestions.clear();
-                    hasSelectedOption = false;
-                    setS(() {});
-                    return const Iterable<Map<String, dynamic>>.empty();
-                  }
-                  hasSelectedOption = false;
-                  final completer = Completer<Iterable<Map<String, dynamic>>>();
-                  setS(() => isSearchLoading = true);
-                  debounceTimer =
-                      Timer(const Duration(milliseconds: 800), () async {
-                    await fetchSuggestions(value.text, setS);
-                    setS(() => isSearchLoading = false);
-                    completer.complete(citySuggestions);
-                  });
-                  return completer.future;
-                },
-                displayStringForOption: (o) => o['fullDisplayName'] as String,
-                onSelected: (city) {
-                  pickedCity = city['displayName'] as String;
-                  hasSelectedOption = true;
-                  setS(() {});
-                },
-                fieldViewBuilder: (ctx, ctrl, focus, onDone) => TextField(
-                  controller: ctrl,
-                  focusNode: focus,
-                  decoration: const InputDecoration(
-                    hintText: 'Search city…',
-                    hintStyle: TextStyle(
-                        color: Color.fromARGB(255, 90, 115, 160), fontSize: 13),
-                    filled: true,
-                    fillColor: Colors.white,
-                    contentPadding:
-                        EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.all(Radius.circular(10)),
-                    ),
-                    prefixIcon: Icon(Icons.search,
-                        color: Color.fromARGB(255, 90, 115, 160), size: 18),
-                  ),
-                  onEditingComplete: onDone,
-                ),
-                optionsViewBuilder: (ctx, onSel, options) {
-                  if (isSearchLoading) {
-                    return Align(
-                      alignment: Alignment.topLeft,
-                      child: Material(
-                        elevation: 4,
-                        borderRadius: BorderRadius.circular(10),
-                        child: Container(
-                          width: 280,
-                          padding: const EdgeInsets.all(12),
-                          child: const Row(children: [
-                            SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Color.fromARGB(255, 10, 25, 60))),
-                            SizedBox(width: 8),
-                            Text('Searching…',
-                                style: TextStyle(
-                                    fontSize: 12,
-                                    color: Color.fromARGB(255, 90, 115, 160))),
-                          ]),
-                        ),
-                      ),
-                    );
-                  }
-                  if (options.isEmpty) return const SizedBox.shrink();
-                  return Align(
-                    alignment: Alignment.topLeft,
-                    child: Material(
-                      elevation: 4,
-                      borderRadius: BorderRadius.circular(10),
-                      child: Container(
-                        width: 280,
-                        constraints: const BoxConstraints(maxHeight: 200),
-                        child: ListView.builder(
-                          shrinkWrap: true,
-                          itemCount: options.length,
-                          itemBuilder: (ctx, i) {
-                            final opt = options.elementAt(i);
-                            return ListTile(
-                              dense: true,
-                              leading: const Icon(Icons.location_on_outlined,
-                                  size: 14,
-                                  color: Color.fromARGB(255, 90, 115, 160)),
-                              title: Text(opt['fullDisplayName'] as String,
-                                  style: const TextStyle(
-                                      fontSize: 12,
-                                      color: Color.fromARGB(255, 15, 30, 65))),
-                              onTap: () => onSel(opt),
-                            );
-                          },
-                        ),
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ],
-          ),
-          actions: [
-            // "Use my real location" — only shown when browsing elsewhere
-            if (_browseCity != null)
-              TextButton.icon(
-                onPressed: () => Navigator.pop(ctx, '__clear__'),
-                icon: const Icon(Icons.close_rounded,
-                    size: 14, color: Color.fromARGB(255, 200, 80, 80)),
-                label: const Text('Clear & use my location',
-                    style: TextStyle(
-                        color: Color.fromARGB(255, 200, 80, 80), fontSize: 12)),
-              ),
-            TextButton(
-              onPressed: () {
-                debounceTimer?.cancel();
-                Navigator.pop(ctx, null);
-              },
-              child: const Text('Cancel',
-                  style: TextStyle(color: Color.fromARGB(255, 90, 115, 160))),
-            ),
-            ElevatedButton(
-              onPressed: hasSelectedOption
-                  ? () {
-                      debounceTimer?.cancel();
-                      Navigator.pop(ctx, pickedCity);
-                    }
-                  : null,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color.fromARGB(255, 10, 25, 60),
-                foregroundColor: const Color.fromARGB(255, 212, 175, 95),
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10)),
-              ),
-              child: const Text('Show Mosques'),
-            ),
-          ],
-        );
-      }),
-    ).then((result) async {
-      if (result == '__clear__') {
-        setState(() {
-          _browseCity = null;
-          isLoadingMosques = true;
-        });
-        await _saveBrowseCity(null);
-        await _loadNearbyMosques();
-      } else if (result != null) {
-        setState(() {
-          _browseCity = result as String;
-          isLoadingMosques = true;
-        });
-        await _saveBrowseCity(_browseCity);
-        await _loadNearbyMosques(overrideCity: _browseCity);
-      }
+    final city = await _pickCity();
+    if (city == null) return;
+    setState(() {
+      _browseCity = city;
+      isLoadingMosques = true;
     });
+    await _saveBrowseCity(city);
+    await _loadNearbyMosques(overrideCity: city);
   }
 
   Future<void> _clearBrowseLocationCoords() async {
@@ -1694,170 +1066,29 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   Future<void> changeLocationDialog() async {
-    int result = await showSimpleDialog(context);
-
-    if (result == 0) {
-      await clearLocalMosqueId();
-      userArea = null;
-      await _clearBrowseLocationCoords();
-      if (await isConnected()) {
-        await showTownInputDialog(context);
-      }
-      await saveLocation(latitude, longitude);
-      setState(() => isLoadingMosques = true);
-      await initializeMonthlyPrayerTimes();
-      await GetData();
-      await _loadNearbyMosques();
-      await _logUserAndLocation(method: 'manual');
-    } else if (result == 1) {
-      userArea = null;
-      await _clearBrowseLocationCoords();
-      await clearLocalMosqueId();
-      showLoadingDialog(context); // show loader
-      change = true;
-      setState(() => isLoadingMosques = true);
-      await getCurrentLocation();
-      await initializeMonthlyPrayerTimes();
-      await GetDataAuto();
-      await _loadNearbyMosques();
-      await _logUserAndLocation(method: 'gps');
-      if (mounted) {
-        Navigator.of(context).pop(); // close loading dialog
-      }
-    } else if (result == 2) {
-      userArea = null;
-      await _clearBrowseLocationCoords();
-      // Mosque Timetable - NEW
-      showLoadingDialog(context);
-      change = true;
-      setState(() => isLoadingMosques = true);
-
-      // Step 1: Get location first (same as Automatic)
-      await getCurrentLocation(); // This sets townName, latitude, longitude
-
-      // Step 2: Now we have city, let user pick a mosque
-      Navigator.of(context).pop(); // Close loading dialog
-
-      final selectedMosqueId = await _selectMosqueFromCity(townName);
-
-      if (selectedMosqueId != null) {
-        // Step 3: Save preference and load mosque data
-        await saveLocalMosqueId(selectedMosqueId);
-
-        // Show loading while fetching mosque data
-        showLoadingDialog(context);
-        await initializeMonthlyPrayerTimes(); // Will use mosque data now
-        await GetDataAuto();
-        await _loadNearbyMosques();
-        if (mounted) {
-          Navigator.of(context).pop(); // close loading dialog
-
-          // Show success message with mosque name
-          final mosqueName = await getMosqueNameFromId(selectedMosqueId);
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Now using $mosqueName timetable'),
-              backgroundColor: const Color.fromARGB(255, 72, 200, 155),
-            ),
-          );
-          await _logUserAndLocation(method: 'mosque');
-        }
-      } else {
-        // User cancelled or no mosques - fall back to Aladhan
-        setState(() => isLoadingMosques = true);
-        await initializeMonthlyPrayerTimes();
-        await GetDataAuto();
-        await _loadNearbyMosques();
-        await _logUserAndLocation(method: 'gps');
-
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('No mosque selected, using standard calculation'),
-            backgroundColor: Color.fromARGB(255, 212, 175, 95),
-          ),
-        );
-      }
+    final result = await showSimpleDialog(context);
+    if (result == 0 || result == 2) {
+      await _chooseLocation(result, canCancel: true);
     }
   }
 
   Future<void> _initializeData() async {
     try {
-      final lastKnownLocation = await getLastKnownLocation();
+      final prefs0 = await SharedPreferences.getInstance();
+      final city = prefs0.getString('manual_city');
 
-      if (lastKnownLocation == null && !_isDialogShown) {
-        int result = await showSimpleDialog(context);
-
+      if (city == null) {
+        if (_isDialogShown) return;
+        final result = await showSimpleDialog(context);
         _isDialogShown = true;
-        if (result == 0) {
-          await clearLocalMosqueId();
-          if (await isConnected()) {
-            await showTownInputDialog(context);
-
-            List<double> latLng = await getLatLngFromCity(townName);
-            latitude = latLng[0];
-            longitude = latLng[1];
-          }
-          await saveLocation(latitude, longitude);
-          await initializeMonthlyPrayerTimes();
-          await GetData();
-          await _loadNearbyMosques();
-          await _logUserAndLocation(method: 'manual');
-        } else if (result == 1) {
-          await clearLocalMosqueId();
-          change = true;
-          await getCurrentLocation();
-          await initializeMonthlyPrayerTimes();
-          await GetDataAuto();
-          await _loadNearbyMosques();
-          await _logUserAndLocation(method: 'gps');
-        } else if (result == 2) {
-          // Mosque Timetable
-          change = true;
-
-          // Get location first
-          await getCurrentLocation(); // Sets townName
-
-          // Then let user pick mosque
-          final selectedMosqueId = await _selectMosqueFromCity(townName);
-
-          if (selectedMosqueId != null) {
-            await saveLocalMosqueId(selectedMosqueId);
-          }
-
-          // Initialize with whatever we have (mosque or fallback)
-          await initializeMonthlyPrayerTimes();
-          await GetDataAuto();
-          await _loadNearbyMosques();
-          await _logUserAndLocation(method: 'mosque');
-        }
-      } else if (lastKnownLocation != null) {
-        // Try to refresh GPS coordinates if permission is granted
-        final permission = await Geolocator.checkPermission();
-        if ((permission == LocationPermission.whileInUse ||
-                permission == LocationPermission.always) &&
-            (change == true)) {
-          try {
-            final pos = await Geolocator.getCurrentPosition(
-                desiredAccuracy: LocationAccuracy.high);
-            latitude = pos.latitude;
-            longitude = pos.longitude;
-            await saveLocation(
-                latitude, longitude); // overwrite prefs with fresh coords
-          } catch (e) {
-            // GPS failed — fall back to saved
-            latitude = lastKnownLocation['latitude']!;
-            longitude = lastKnownLocation['longitude']!;
-          }
-        } else {
-          latitude = lastKnownLocation['latitude']!;
-          longitude = lastKnownLocation['longitude']!;
-        }
-
-        userArea = null; // force area name to re-resolve from new coords
-        if (await isConnected()) {
-          await updateTownNameFromCoordinates(latitude, longitude);
-        }
-        await saveTownName(townName);
+        await _chooseLocation(result == 2 ? 2 : 0, canCancel: false);
+      } else {
+        latitude = prefs0.getDouble('manual_lat') ?? latitude;
+        longitude = prefs0.getDouble('manual_lng') ?? longitude;
+        townName = city;
+        userArea = city;
+        await saveLocation(latitude, longitude);
+        await saveTownName(city);
         await initializeMonthlyPrayerTimes();
         await GetDataAuto();
         await _loadNearbyMosques();
@@ -2057,29 +1288,15 @@ class _HomeScreenState extends State<HomeScreen>
     });
   }
 
-  // ── Refresh browse/nearby location from GPS ────────────────────────────────
-  // Gets fresh GPS coordinates and reloads the nearby mosque list.
-  // Only updates the location used for mosque proximity — never affects
-  // beginning times or prayer calculations.
+  // GPS refresh is paused: reload the list and explain why.
   Future<void> _refreshBrowseLocation() async {
     if (_isRefreshingLocation) return;
     setState(() => _isRefreshingLocation = true);
     try {
-      LocationPermission permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-      }
-      if (permission == LocationPermission.whileInUse ||
-          permission == LocationPermission.always) {
-        final pos = await Geolocator.getCurrentPosition(
-            desiredAccuracy: LocationAccuracy.medium);
-        await saveLocation(pos.latitude, pos.longitude);
-        userArea = null; // force re-resolve of area name
-      }
-      setState(() => isLoadingMosques = true);
       await _loadNearbyMosques();
+      _showNotice();
     } catch (e) {
-      debugPrint('Refresh location error: $e');
+      debugPrint('Refresh error: $e');
     } finally {
       if (mounted) setState(() => _isRefreshingLocation = false);
     }
@@ -2419,7 +1636,8 @@ class _HomeScreenState extends State<HomeScreen>
     if (_isAdmin) {
       Navigator.push(
         context,
-        MaterialPageRoute(builder: (context) => const UploadMosque()),
+        MaterialPageRoute(
+            builder: (context) => const DbCityPickerPage(isAdmin: true)),
       );
     } else if (_isMosqueAdmin && _adminMosqueId.isNotEmpty) {
       // Display-screen user — go straight to AI scanner for their own mosque only
@@ -2439,7 +1657,8 @@ class _HomeScreenState extends State<HomeScreen>
     } else if (FirebaseAuth.instance.currentUser != null) {
       Navigator.push(
         context,
-        MaterialPageRoute(builder: (context) => const UserMosquePickerPage()),
+        MaterialPageRoute(
+            builder: (context) => const DbCityPickerPage(isAdmin: false)),
       );
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -3266,7 +2485,7 @@ class _HomeScreenState extends State<HomeScreen>
                                     : Icon(
                                         _sortByTime
                                             ? Icons.access_time_rounded
-                                            : Icons.near_me_rounded,
+                                            : Icons.sort_by_alpha_rounded,
                                         size: 12,
                                         color: _sortByTime
                                             ? const Color.fromARGB(
@@ -3276,7 +2495,7 @@ class _HomeScreenState extends State<HomeScreen>
                                       ),
                                 const SizedBox(width: 5),
                                 Text(
-                                  _sortByTime ? 'Earliest' : 'Nearest',
+                                  _sortByTime ? 'Earliest' : 'A–Z',
                                   style: TextStyle(
                                     fontSize: 11,
                                     fontWeight: FontWeight.w600,
@@ -3735,7 +2954,7 @@ class _HomeScreenState extends State<HomeScreen>
                                                                       height:
                                                                           2),
                                                                   Text(
-                                                                    '${mosque['distance'].toStringAsFixed(1)} km away',
+                                                                    '${mosque['city']}',
                                                                     style:
                                                                         const TextStyle(
                                                                       fontSize:
@@ -3862,7 +3081,7 @@ class _HomeScreenState extends State<HomeScreen>
                                                               const SizedBox(
                                                                   height: 2),
                                                               Text(
-                                                                '${mosque['distance'].toStringAsFixed(1)} km away',
+                                                                '${mosque['city']}',
                                                                 style:
                                                                     const TextStyle(
                                                                   fontSize: 12,
@@ -5138,8 +4357,9 @@ class _JummahCitySheetState extends State<_JummahCitySheet> {
         return (a['name'] as String).compareTo(b['name'] as String);
       });
     } else {
-      list.sort((a, b) => ((a['distance'] as double?) ?? double.infinity)
-          .compareTo((b['distance'] as double?) ?? double.infinity));
+      list.sort((a, b) => (a['name'] as String)
+          .toLowerCase()
+          .compareTo((b['name'] as String).toLowerCase()));
     }
     return list;
   }
@@ -5160,12 +4380,6 @@ class _JummahCitySheetState extends State<_JummahCitySheet> {
       // Fetch each mosque's Friday prayer times doc in parallel
       final futures = snap.docs.map((doc) async {
         final name = (doc.data()['name'] ?? 'Unnamed') as String;
-        final GeoPoint? geo = doc.data()['location'] as GeoPoint?;
-        final double distKm = geo != null
-            ? Geolocator.distanceBetween(widget.userLat, widget.userLng,
-                    geo.latitude, geo.longitude) /
-                1000
-            : double.infinity;
         final fridayDoc = await FirebaseFirestore.instance
             .collection('mosques')
             .doc(doc.id)
@@ -5182,7 +4396,7 @@ class _JummahCitySheetState extends State<_JummahCitySheet> {
             .where((s) => s.isNotEmpty)
             .toList();
         if (times.isEmpty) return null;
-        return {'name': name, 'times': times, 'distance': distKm};
+        return {'name': name, 'times': times};
       }).toList();
 
       final results = await Future.wait(futures);
@@ -5316,13 +4530,13 @@ class _JummahCitySheetState extends State<_JummahCitySheet> {
                               Icon(
                                 _sortEarliest
                                     ? Icons.access_time_rounded
-                                    : Icons.near_me_rounded,
+                                    : Icons.sort_by_alpha_rounded,
                                 size: 11,
                                 color: _gold.withOpacity(0.85),
                               ),
                               const SizedBox(width: 4),
                               Text(
-                                _sortEarliest ? 'Earliest' : 'Nearest',
+                                _sortEarliest ? 'Earliest' : 'A–Z',
                                 style: TextStyle(
                                     fontSize: 10,
                                     fontWeight: FontWeight.w600,
